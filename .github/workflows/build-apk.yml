@@ -22,8 +22,14 @@ jobs:
         with:
           channel: stable
 
+      - name: Remove incomplete Android files
+        run: rm -rf android
+
       - name: Generate Android files
-        run: flutter create . --platforms=android --project-name ecostar_maroc
+        run: flutter create --platforms=android --project-name ecostar_maroc .
+
+      - name: Verify Android files
+        run: ls -la android/app/
 
       - name: Get dependencies
         run: flutter pub get
