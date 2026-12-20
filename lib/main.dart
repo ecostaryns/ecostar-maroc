@@ -35,6 +35,18 @@ class HomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final menuItems = [
+      MenuItemData('تسجيل عملية جمع', Icons.add_circle_outline, ecoGreen),
+      MenuItemData('الزبائن والمحلات', Icons.storefront, ecoYellow),
+      MenuItemData('نقط الزيارة', Icons.location_on_outlined, ecoYellow),
+      MenuItemData('الزيارات خارج التوزيع', Icons.event_available, ecoGreen),
+      MenuItemData('سجل العمليات', Icons.history, ecoGreen),
+      MenuItemData('التقارير والإحصائيات', Icons.bar_chart, ecoYellow),
+      MenuItemData('المزامنة مع Firebase', Icons.cloud_sync, ecoGreen),
+      MenuItemData('الإعدادات', Icons.settings, ecoYellow),
+      MenuItemData('حول التطبيق', Icons.info_outline, ecoGreen),
+    ];
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -42,6 +54,7 @@ class HomePage extends StatelessWidget {
           backgroundColor: ecoGreen,
           foregroundColor: Colors.white,
           elevation: 0,
+          centerTitle: true,
           title: const Text(
             'ECOSTAR MAROC',
             style: TextStyle(
@@ -65,7 +78,7 @@ class HomePage extends StatelessWidget {
                   child: Column(
                     children: [
                       Image.asset(
-                        'logo.jpg',
+                        'assets/images/logo.png',
                         height: 115,
                         fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) {
@@ -78,7 +91,7 @@ class HomePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'مرحباً بك في نظام تدبير جمع الزيوت المستعملة',
+                        'مرحباً بك في تطبيق Ecostar Maroc',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 18,
@@ -88,16 +101,28 @@ class HomePage extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'معاً من أجل بيئة أفضل',
+                        'نظام تدبير ومتابعة جمع الزيوت المستعملة',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.grey,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      const Text(
+                        'معاً من أجل بيئة أفضل',
+                        style: TextStyle(
+                          color: ecoGreen,
                           fontSize: 14,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
                   ),
                 ),
+
                 const SizedBox(height: 22),
+
                 const Align(
                   alignment: Alignment.centerRight,
                   child: Text(
@@ -109,48 +134,33 @@ class HomePage extends StatelessWidget {
                     ),
                   ),
                 ),
+
                 const SizedBox(height: 14),
-                GridView.count(
-                  crossAxisCount: 2,
+
+                GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.15,
-                  children: const [
-                    MenuCard(
-                      title: 'تسجيل عملية جمع',
-                      icon: Icons.add_circle_outline,
-                      color: ecoGreen,
-                    ),
-                    MenuCard(
-                      title: 'الزبائن والمحلات',
-                      icon: Icons.storefront,
-                      color: ecoYellow,
-                    ),
-                    MenuCard(
-                      title: 'نقط الزيارة',
-                      icon: Icons.location_on_outlined,
-                      color: ecoYellow,
-                    ),
-                    MenuCard(
-                      title: 'الزيارات خارج التوزيع',
-                      icon: Icons.event_available,
-                      color: ecoGreen,
-                    ),
-                    MenuCard(
-                      title: 'سجل العمليات',
-                      icon: Icons.history,
-                      color: ecoGreen,
-                    ),
-                    MenuCard(
-                      title: 'التقارير والإحصائيات',
-                      icon: Icons.bar_chart,
-                      color: ecoYellow,
-                    ),
-                  ],
+                  itemCount: menuItems.length,
+                  gridDelegate:
+                      const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 1.15,
+                  ),
+                  itemBuilder: (context, index) {
+                    final item = menuItems[index];
+
+                    return MenuCard(
+                      title: item.title,
+                      icon: item.icon,
+                      color: item.color,
+                    );
+                  },
                 ),
+
                 const SizedBox(height: 18),
+
                 Container(
                   padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(
@@ -159,11 +169,15 @@ class HomePage extends StatelessWidget {
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.cloud_sync, color: ecoYellow, size: 30),
+                      Icon(
+                        Icons.eco,
+                        color: ecoYellow,
+                        size: 30,
+                      ),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'نظام تدبير ومتابعة عمليات جمع الزيوت المستعملة',
+                          'حماية البيئة وتثمين النفايات من أجل تنمية مستدامة',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 13,
@@ -182,6 +196,14 @@ class HomePage extends StatelessWidget {
   }
 }
 
+class MenuItemData {
+  final String title;
+  final IconData icon;
+  final Color color;
+
+  MenuItemData(this.title, this.icon, this.color);
+}
+
 class MenuCard extends StatelessWidget {
   final String title;
   final IconData icon;
@@ -197,7 +219,7 @@ class MenuCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 1,
+      elevation: 2,
       color: Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
@@ -206,7 +228,10 @@ class MenuCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: () {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('سيتم تطوير قسم $title')),
+            SnackBar(
+              content: Text('قسم $title قيد التطوير'),
+              backgroundColor: ecoGreen,
+            ),
           );
         },
         child: Padding(
