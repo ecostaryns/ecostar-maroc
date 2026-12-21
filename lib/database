@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -55,7 +55,23 @@ class DatabaseHelper {
       )
     ''');
 
+    await _createVisitPointsTable(db);
     await _createIndexes(db);
+  }
+
+  Future<void> _createVisitPointsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS visit_points (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id INTEGER NOT NULL,
+        city TEXT,
+        address TEXT,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (client_id)
+          REFERENCES clients (id)
+          ON DELETE RESTRICT
+      )
+    ''');
   }
 
   Future<void> _upgradeDB(
@@ -65,6 +81,10 @@ class DatabaseHelper {
   ) async {
     if (oldVersion < 2) {
       await _createIndexes(db);
+    }
+
+    if (oldVersion < 3) {
+      await _createVisitPointsTable(db);
     }
   }
 
@@ -83,15 +103,20 @@ class DatabaseHelper {
       CREATE INDEX IF NOT EXISTS idx_collections_date
       ON collections(date)
     ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_visit_points_client
+      ON visit_points(client_id)
+    ''');
   }
 
-  // إضافة زبون
+  // الزبائن
+
   Future<int> addClient(Map<String, dynamic> client) async {
     final db = await database;
     return db.insert('clients', client);
   }
 
-  // عرض جميع الزبائن
   Future<List<Map<String, dynamic>>> getClients() async {
     final db = await database;
 
@@ -101,7 +126,6 @@ class DatabaseHelper {
     );
   }
 
-  // تعديل بيانات زبون
   Future<int> updateClient(
     int id,
     Map<String, dynamic> client,
@@ -116,8 +140,6 @@ class DatabaseHelper {
     );
   }
 
-  // حذف زبون
-  // لا يسمح بالحذف إذا كانت لديه عمليات جمع مسجلة
   Future<int> deleteClient(int id) async {
     final db = await database;
 
@@ -129,9 +151,17 @@ class DatabaseHelper {
       limit: 1,
     );
 
-    if (collections.isNotEmpty) {
+    final points = await db.query(
+      'visit_points',
+      columns: ['id'],
+      where: 'client_id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (collections.isNotEmpty || points.isNotEmpty) {
       throw StateError(
-        'لا يمكن حذف هذا الزبون لأنه مرتبط بعمليات جمع مسجلة',
+        'لا يمكن حذف الزبون لأنه مرتبط ببيانات مسجلة',
       );
     }
 
@@ -142,7 +172,6 @@ class DatabaseHelper {
     );
   }
 
-  // البحث عن زبون
   Future<List<Map<String, dynamic>>> searchClients(
     String query,
   ) async {
@@ -161,7 +190,57 @@ class DatabaseHelper {
     );
   }
 
-  // إضافة عملية جمع
+  // نقاط الزيارة
+
+  Future<int> addVisitPoint(
+    Map<String, dynamic> point,
+  ) async {
+    final db = await database;
+    return db.insert('visit_points', point);
+  }
+
+  Future<List<Map<String, dynamic>>> getVisitPoints() async {
+    final db = await database;
+
+    return db.rawQuery('''
+      SELECT
+        visit_points.*,
+        clients.name AS client_name,
+        clients.phone AS client_phone
+      FROM visit_points
+      INNER JOIN clients
+        ON clients.id = visit_points.client_id
+      ORDER BY visit_points.sort_order ASC,
+               visit_points.id ASC
+    ''');
+  }
+
+  Future<int> updateVisitPoint(
+    int id,
+    Map<String, dynamic> point,
+  ) async {
+    final db = await database;
+
+    return db.update(
+      'visit_points',
+      point,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteVisitPoint(int id) async {
+    final db = await database;
+
+    return db.delete(
+      'visit_points',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // عمليات جمع الزيت
+
   Future<int> addCollection(
     Map<String, dynamic> collection,
   ) async {
@@ -169,7 +248,6 @@ class DatabaseHelper {
     return db.insert('collections', collection);
   }
 
-  // عرض عمليات الجمع
   Future<List<Map<String, dynamic>>> getCollections() async {
     final db = await database;
 
@@ -184,7 +262,6 @@ class DatabaseHelper {
     ''');
   }
 
-  // حذف عملية جمع
   Future<int> deleteCollection(int id) async {
     final db = await database;
 
