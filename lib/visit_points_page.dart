@@ -15,17 +15,7 @@ class VisitPointsPage extends StatefulWidget {
 class _VisitPointsPageState extends State<VisitPointsPage> {
   List<Map<String, dynamic>> points = [];
   List<Map<String, dynamic>> clients = [];
-
   bool isLoading = true;
-  String searchQuery = '';
-
-  final searchController = TextEditingController();
-  final cityController = TextEditingController();
-  final addressController = TextEditingController();
-
-  int? selectedClientId;
-  int? editingId;
-  bool isSaving = false;
 
   @override
   void initState() {
@@ -53,182 +43,147 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
     }
   }
 
-  List<Map<String, dynamic>> get filteredPoints {
-    if (searchQuery.trim().isEmpty) return points;
-
-    return points.where((point) {
-      final name = (point['client_name'] ?? '').toString();
-      final city = (point['city'] ?? '').toString();
-      final address = (point['address'] ?? '').toString();
-
-      final query = searchQuery.toLowerCase();
-
-      return name.toLowerCase().contains(query) ||
-          city.toLowerCase().contains(query) ||
-          address.toLowerCase().contains(query);
-    }).toList();
-  }
-
-  void showPointDialog({Map<String, dynamic>? point}) {
-    editingId = point?['id'];
-    selectedClientId = point?['client_id'];
-
-    cityController.text = (point?['city'] ?? '').toString();
-    addressController.text = (point?['address'] ?? '').toString();
-
+  Future<void> showPointDialog({
+    Map<String, dynamic>? point,
+  }) async {
     if (clients.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('يرجى إضافة زبون أولاً'),
+          content: Text('أضف زبوناً أولاً'),
         ),
       );
       return;
     }
 
-    if (selectedClientId != null &&
-        !clients.any((c) => c['id'] == selectedClientId)) {
-      selectedClientId = null;
-    }
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (context, dialogSetState) {
-            return AlertDialog(
-              title: Text(
-                point == null
-                    ? 'إضافة نقطة زيارة'
-                    : 'تعديل نقطة الزيارة',
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DropdownButtonFormField<int>(
-                      value: selectedClientId,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'اختر الزبون',
-                        prefixIcon: Icon(Icons.store),
-                        border: OutlineInputBorder(),
-                      ),
-                      items: clients.map((client) {
-                        return DropdownMenuItem<int>(
-                          value: client['id'] as int,
-                          child: Text(
-                            client['name'].toString(),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        dialogSetState(() {
-                          selectedClientId = value;
-                        });
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: cityController,
-                      decoration: const InputDecoration(
-                        labelText: 'المدينة',
-                        prefixIcon: Icon(Icons.location_city),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: addressController,
-                      decoration: const InputDecoration(
-                        labelText: 'العنوان أو تفاصيل الموقع',
-                        prefixIcon: Icon(Icons.location_on),
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving
-                      ? null
-                      : () => Navigator.pop(dialogContext),
-                  child: const Text('إلغاء'),
-                ),
-                ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          if (selectedClientId == null) return;
-
-                          dialogSetState(() => isSaving = true);
-
-                          try {
-                            final data = {
-                              'client_id': selectedClientId,
-                              'city': cityController.text.trim(),
-                              'address': addressController.text.trim(),
-                              'sort_order': point == null
-                                  ? points.length + 1
-                                  : point['sort_order'],
-                            };
-
-                            if (editingId == null) {
-                              await DatabaseHelper.instance
-                                  .addVisitPoint(data);
-                            } else {
-                              await DatabaseHelper.instance
-                                  .updateVisitPoint(editingId!, data);
-                            }
-
-                            if (!mounted) return;
-
-                            Navigator.pop(dialogContext);
-
-                            setState(() => isSaving = false);
-                            await loadData();
-
-                            if (!mounted) return;
-
-                            ScaffoldMessenger.of(this.context)
-                                .showSnackBar(
-                              const SnackBar(
-                                content: Text('تم حفظ نقطة الزيارة بنجاح'),
-                                backgroundColor: ecoGreen,
-                              ),
-                            );
-                          } catch (e) {
-                            dialogSetState(() => isSaving = false);
-                            ScaffoldMessenger.of(this.context)
-                                .showSnackBar(
-                              const SnackBar(
-                                content: Text('حدث خطأ أثناء الحفظ'),
-                              ),
-                            );
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: ecoGreen,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: isSaving
-                      ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            color: Colors.white,
-                            strokeWidth: 2,
-                          ),
-                        )
-                      : const Text('حفظ'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+    final formKey = GlobalKey<FormState>();
+    int? selectedClient = point?['client_id'];
+    final cityController =
+        TextEditingController(text: point?['city'] ?? '');
+    final addressController =
+        TextEditingController(text: point?['address'] ?? '');
+    final orderController = TextEditingController(
+      text: (point?['sort_order'] ?? points.length + 1).toString(),
     );
+
+    await showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(
+            point == null ? 'إضافة نقطة زيارة' : 'تعديل نقطة الزيارة',
+          ),
+          content: Form(
+            key: formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<int>(
+                    value: selectedClient,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'الزبون',
+                      prefixIcon: Icon(Icons.person),
+                    ),
+                    items: clients.map((client) {
+                      return DropdownMenuItem<int>(
+                        value: client['id'] as int,
+                        child: Text(client['name'].toString()),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setDialogState(() {
+                        selectedClient = value;
+                      });
+                    },
+                    validator: (value) =>
+                        value == null ? 'اختر الزبون' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: cityController,
+                    decoration: const InputDecoration(
+                      labelText: 'المدينة',
+                      prefixIcon: Icon(Icons.location_city),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: addressController,
+                    decoration: const InputDecoration(
+                      labelText: 'العنوان',
+                      prefixIcon: Icon(Icons.location_on),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: orderController,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'ترتيب الزيارة',
+                      prefixIcon: Icon(Icons.sort),
+                    ),
+                    validator: (value) {
+                      if (int.tryParse(value ?? '') == null) {
+                        return 'أدخل رقماً صحيحاً';
+                      }
+                      return null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: ecoGreen,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                if (!formKey.currentState!.validate()) return;
+
+                final data = {
+                  'client_id': selectedClient,
+                  'city': cityController.text.trim(),
+                  'address': addressController.text.trim(),
+                  'sort_order': int.parse(orderController.text),
+                };
+
+                try {
+                  if (point == null) {
+                    await DatabaseHelper.instance.addVisitPoint(data);
+                  } else {
+                    await DatabaseHelper.instance.updateVisitPoint(
+                      point['id'] as int,
+                      data,
+                    );
+                  }
+
+                  if (!dialogContext.mounted) return;
+                  Navigator.pop(dialogContext);
+                  await loadData();
+                } catch (e) {
+                  if (!dialogContext.mounted) return;
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    SnackBar(content: Text('حدث خطأ: $e')),
+                  );
+                }
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    cityController.dispose();
+    addressController.dispose();
+    orderController.dispose();
   }
 
   Future<void> deletePoint(int id) async {
@@ -260,162 +215,122 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
   }
 
   @override
-  void dispose() {
-    searchController.dispose();
-    cityController.dispose();
-    addressController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final displayedPoints = filteredPoints;
+    return Scaffold(
+      backgroundColor: const Color(0xFFF4F7F4),
+      appBar: AppBar(
+        title: const Text(
+          'نقاط الزيارة',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: ecoGreen,
+        foregroundColor: Colors.white,
+        centerTitle: true,
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        backgroundColor: ecoGreen,
+        foregroundColor: Colors.white,
+        onPressed: () => showPointDialog(),
+        icon: const Icon(Icons.add_location_alt),
+        label: const Text('إضافة نقطة'),
+      ),
+      body: isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : points.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.location_off,
+                        size: 65,
+                        color: Colors.grey.shade400,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'لا توجد نقاط زيارة بعد',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text('اضغط على إضافة نقطة للبدء'),
+                    ],
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: loadData,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.all(14),
+                    itemCount: points.length,
+                    itemBuilder: (context, index) {
+                      final point = points[index];
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text(
-            'نقاط الزيارة',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          backgroundColor: ecoGreen,
-          foregroundColor: Colors.white,
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => showPointDialog(),
-          backgroundColor: ecoGreen,
-          foregroundColor: Colors.white,
-          icon: const Icon(Icons.add_location_alt),
-          label: const Text('إضافة نقطة'),
-        ),
-        body: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                controller: searchController,
-                onChanged: (value) {
-                  setState(() => searchQuery = value);
-                },
-                decoration: InputDecoration(
-                  hintText: 'البحث عن محل أو مدينة...',
-                  prefixIcon: const Icon(Icons.search, color: ecoGreen),
-                  suffixIcon: searchQuery.isNotEmpty
-                      ? IconButton(
-                          onPressed: () {
-                            searchController.clear();
-                            setState(() => searchQuery = '');
-                          },
-                          icon: const Icon(Icons.clear),
-                        )
-                      : null,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  const Icon(Icons.pin_drop, color: ecoGreen),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'إجمالي نقاط الزيارة:',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${points.length}',
-                    style: const TextStyle(
-                      color: ecoGreen,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 19,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: isLoading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: ecoGreen),
-                    )
-                  : displayedPoints.isEmpty
-                      ? const Center(
-                          child: Text(
-                            'لا توجد نقاط زيارة مسجلة',
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                        )
-                      : RefreshIndicator(
-                          onRefresh: loadData,
-                          child: ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(
-                              12, 8, 12, 90,
+                      return Card(
+                        elevation: 2,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: ListTile(
+                          contentPadding: const EdgeInsets.all(12),
+                          leading: CircleAvatar(
+                            backgroundColor: ecoGreen,
+                            child: Text(
+                              '${index + 1}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                            itemCount: displayedPoints.length,
-                            itemBuilder: (context, index) {
-                              final point = displayedPoints[index];
-
-                              return Card(
-                                elevation: 2,
-                                margin: const EdgeInsets.only(bottom: 10),
-                                child: ListTile(
-                                  leading: const CircleAvatar(
-                                    backgroundColor: ecoYellow,
-                                    child: Icon(
-                                      Icons.location_on,
-                                      color: ecoGreen,
-                                    ),
-                                  ),
-                                  title: Text(
-                                    point['client_name']?.toString() ?? '',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    [
-                                      if ((point['city'] ?? '').toString().isNotEmpty)
-                                        point['city'].toString(),
-                                      if ((point['address'] ?? '').toString().isNotEmpty)
-                                        point['address'].toString(),
-                                    ].join(' - '),
-                                  ),
-                                  trailing: PopupMenuButton<String>(
-                                    onSelected: (value) {
-                                      if (value == 'edit') {
-                                        showPointDialog(point: point);
-                                      } else if (value == 'delete') {
-                                        deletePoint(point['id'] as int);
-                                      }
-                                    },
-                                    itemBuilder: (context) => const [
-                                      PopupMenuItem(
-                                        value: 'edit',
-                                        child: Text('تعديل'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'delete',
-                                        child: Text('حذف'),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
+                          ),
+                          title: Text(
+                            point['client_name']?.toString() ?? '',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: ecoGreen,
+                            ),
+                          ),
+                          subtitle: Padding(
+                            padding: const EdgeInsets.only(top: 7),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if ((point['city'] ?? '').toString().isNotEmpty)
+                                  Text('المدينة: ${point['city']}'),
+                                if ((point['address'] ?? '').toString().isNotEmpty)
+                                  Text('العنوان: ${point['address']}'),
+                                Text('الترتيب: ${point['sort_order']}'),
+                                if ((point['client_phone'] ?? '').toString().isNotEmpty)
+                                  Text('الهاتف: ${point['client_phone']}'),
+                              ],
+                            ),
+                          ),
+                          trailing: PopupMenuButton<String>(
+                            onSelected: (value) {
+                              if (value == 'edit') {
+                                showPointDialog(point: point);
+                              } else if (value == 'delete') {
+                                deletePoint(point['id'] as int);
+                              }
                             },
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Text('تعديل'),
+                              ),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text('حذف'),
+                              ),
+                            ],
                           ),
                         ),
-            ),
-          ],
-        ),
-      ),
+                      );
+                    },
+                  ),
+                ),
     );
   }
 }
