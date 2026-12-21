@@ -1,7 +1,6 @@
-ecostar_maroc/
-  l10n.yaml
-  lib/
-    l10n/
-      app_ar.arb
-      app_fr.arb
-      app_en.arb
+
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+synthetic-package: false
