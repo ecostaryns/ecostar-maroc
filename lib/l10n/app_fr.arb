@@ -1,0 +1,11 @@
+
+{
+  "@@locale": "fr",
+  "appTitle": "Ecostar Maroc",
+  "home": "Accueil",
+  "settings": "Paramètres",
+  "reports": "Rapports",
+  "clients": "Clients",
+  "about": "À propos de l'application",
+  "logout": "Déconnexion"
+}
