@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'about_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -77,14 +78,22 @@ class SettingsPage extends StatelessWidget {
             ),
           ),
 
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('À propos'),
-            subtitle: Text('Ecostar Maroc - Version 1.0.0'),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('À propos'),
+            subtitle: const Text('Ecostar Maroc - Version 1.0.0'),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const AboutPage(),
+                ),
+              );
+            },
           ),
         ],
       ),
     );
   }
 }
-
