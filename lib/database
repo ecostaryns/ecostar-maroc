@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 4,
+      version: 5,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -48,6 +48,8 @@ class DatabaseHelper {
         date TEXT NOT NULL,
         quantity REAL NOT NULL,
         notes TEXT,
+        bon_number TEXT,
+        image_path TEXT,
         synced INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (client_id)
           REFERENCES clients (id)
@@ -86,6 +88,18 @@ class DatabaseHelper {
     if (oldVersion < 3) {
       await _createVisitPointsTable(db);
     }
+
+    if (oldVersion < 5) {
+      await db.execute(
+        'ALTER TABLE collections ADD COLUMN bon_number TEXT',
+      );
+
+      await db.execute(
+        'ALTER TABLE collections ADD COLUMN image_path TEXT',
+      );
+    }
+
+    await _createIndexes(db);
   }
 
   Future<void> _createIndexes(Database db) async {
