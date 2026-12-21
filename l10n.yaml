@@ -1,0 +1,7 @@
+ecostar_maroc/
+  l10n.yaml
+  lib/
+    l10n/
+      app_ar.arb
+      app_fr.arb
+      app_en.arb
