@@ -20,10 +20,14 @@ class DatabaseHelper {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, fileName);
 
-    return await openDatabase(
+    return openDatabase(
       path,
-      version: 1,
+      version: 2,
+      onConfigure: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+      },
       onCreate: _createDB,
+      onUpgrade: _upgradeDB,
     );
   }
 
@@ -44,45 +48,150 @@ class DatabaseHelper {
         date TEXT NOT NULL,
         quantity REAL NOT NULL,
         notes TEXT,
-        synced INTEGER DEFAULT 0,
-        FOREIGN KEY (client_id) REFERENCES clients (id)
+        synced INTEGER NOT NULL DEFAULT 0,
+        FOREIGN KEY (client_id)
+          REFERENCES clients (id)
+          ON DELETE RESTRICT
       )
+    ''');
+
+    await _createIndexes(db);
+  }
+
+  Future<void> _upgradeDB(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    if (oldVersion < 2) {
+      await _createIndexes(db);
+    }
+  }
+
+  Future<void> _createIndexes(Database db) async {
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_clients_name
+      ON clients(name)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_collections_client
+      ON collections(client_id)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_collections_date
+      ON collections(date)
     ''');
   }
 
+  // إضافة زبون
   Future<int> addClient(Map<String, dynamic> client) async {
     final db = await database;
-    return await db.insert('clients', client);
+    return db.insert('clients', client);
   }
 
+  // عرض جميع الزبائن
   Future<List<Map<String, dynamic>>> getClients() async {
     final db = await database;
-    return await db.query('clients', orderBy: 'name ASC');
+
+    return db.query(
+      'clients',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
   }
 
-  Future<int> addCollection(Map<String, dynamic> collection) async {
+  // تعديل بيانات زبون
+  Future<int> updateClient(
+    int id,
+    Map<String, dynamic> client,
+  ) async {
     final db = await database;
-    return await db.insert('collections', collection);
+
+    return db.update(
+      'clients',
+      client,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
+  // حذف زبون
+  // لا يسمح بالحذف إذا كانت لديه عمليات جمع مسجلة
+  Future<int> deleteClient(int id) async {
+    final db = await database;
+
+    final collections = await db.query(
+      'collections',
+      columns: ['id'],
+      where: 'client_id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (collections.isNotEmpty) {
+      throw StateError(
+        'لا يمكن حذف هذا الزبون لأنه مرتبط بعمليات جمع مسجلة',
+      );
+    }
+
+    return db.delete(
+      'clients',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // البحث عن زبون
+  Future<List<Map<String, dynamic>>> searchClients(
+    String query,
+  ) async {
+    final db = await database;
+    final value = '%${query.trim()}%';
+
+    return db.query(
+      'clients',
+      where: '''
+        name LIKE ? OR
+        address LIKE ? OR
+        phone LIKE ?
+      ''',
+      whereArgs: [value, value, value],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+  }
+
+  // إضافة عملية جمع
+  Future<int> addCollection(
+    Map<String, dynamic> collection,
+  ) async {
+    final db = await database;
+    return db.insert('collections', collection);
+  }
+
+  // عرض عمليات الجمع
   Future<List<Map<String, dynamic>>> getCollections() async {
     final db = await database;
 
-    return await db.rawQuery('''
-      SELECT collections.*, clients.name AS client_name
+    return db.rawQuery('''
+      SELECT
+        collections.*,
+        clients.name AS client_name
       FROM collections
-      INNER JOIN clients ON clients.id = collections.client_id
-      ORDER BY collections.date DESC
+      INNER JOIN clients
+        ON clients.id = collections.client_id
+      ORDER BY collections.date DESC, collections.id DESC
     ''');
   }
 
+  // حذف عملية جمع
   Future<int> deleteCollection(int id) async {
     final db = await database;
-    return await db.delete(
+
+    return db.delete(
       'collections',
       where: 'id = ?',
       whereArgs: [id],
     );
   }
 }
-
