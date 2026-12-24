@@ -129,3 +129,136 @@ class DatabaseHelper {
       )
     ''');
   }
+
+  // =========================================
+  // التأكد من وجود الأعمدة
+  // =========================================
+
+  Future<void> _ensureColumn(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final columns = await db.rawQuery(
+      'PRAGMA table_info($table)',
+    );
+
+    final exists = columns.any(
+      (item) => item['name'] == column,
+    );
+
+    if (!exists) {
+      await db.execute(
+        'ALTER TABLE $table ADD COLUMN $column $definition',
+      );
+    }
+  }
+
+  // =========================================
+  // ترقية قاعدة البيانات
+  // =========================================
+
+  Future<void> _upgradeDB(
+    Database db,
+    int oldVersion,
+    int newVersion,
+  ) async {
+    await _createCoreTables(db);
+    await _createVisitPointsTable(db);
+    await _createOutsideVisitsTable(db);
+
+    await _ensureColumn(db, 'clients', 'address', 'TEXT');
+    await _ensureColumn(db, 'clients', 'phone', 'TEXT');
+
+    await _ensureColumn(db, 'collections', 'notes', 'TEXT');
+    await _ensureColumn(db, 'collections', 'bon_number', 'TEXT');
+    await _ensureColumn(db, 'collections', 'image_path', 'TEXT');
+    await _ensureColumn(
+      db, 'collections', 'synced',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
+
+    await _ensureColumn(db, 'visit_points', 'city', 'TEXT');
+    await _ensureColumn(db, 'visit_points', 'address', 'TEXT');
+    await _ensureColumn(
+      db, 'visit_points', 'sort_order',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
+
+    await _ensureColumn(db, 'outside_visits', 'client_id', 'INTEGER');
+    await _ensureColumn(
+      db, 'outside_visits', 'client_name',
+      "TEXT NOT NULL DEFAULT ''",
+    );
+    await _ensureColumn(db, 'outside_visits', 'city', 'TEXT');
+    await _ensureColumn(db, 'outside_visits', 'address', 'TEXT');
+    await _ensureColumn(
+      db, 'outside_visits', 'date',
+      "TEXT NOT NULL DEFAULT ''",
+    );
+    await _ensureColumn(
+      db, 'outside_visits', 'quantity',
+      'REAL NOT NULL DEFAULT 0',
+    );
+    await _ensureColumn(db, 'outside_visits', 'bon_number', 'TEXT');
+    await _ensureColumn(db, 'outside_visits', 'image_path', 'TEXT');
+    await _ensureColumn(db, 'outside_visits', 'notes', 'TEXT');
+    await _ensureColumn(
+      db, 'outside_visits', 'synced',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
+
+    await _createIndexes(db);
+  }
+
+  // =========================================
+  // الفهارس
+  // =========================================
+
+  Future<void> _createIndexes(Database db) async {
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_clients_name
+      ON clients(name)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_collections_client
+      ON collections(client_id)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_collections_date
+      ON collections(date)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_collections_synced
+      ON collections(synced)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_visit_points_client
+      ON visit_points(client_id)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_visit_points_order
+      ON visit_points(sort_order)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_outside_visits_date
+      ON outside_visits(date)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_outside_visits_synced
+      ON outside_visits(synced)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_outside_visits_client
+      ON outside_visits(client_id)
+    ''');
+  }
