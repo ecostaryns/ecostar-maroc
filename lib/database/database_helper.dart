@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 
 // =========================================
 // Database Helper - Ecostar Maroc
-// Version 8
+// Version 9 - Firebase Sync Ready
 // =========================================
 
 class DatabaseHelper {
@@ -15,6 +15,8 @@ class DatabaseHelper {
   static Database? _database;
 
   DatabaseHelper._init();
+
+  String get _now => DateTime.now().toUtc().toIso8601String();
 
   // =========================================
   // قاعدة البيانات
@@ -35,7 +37,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 8,
+      version: 9,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -65,7 +67,10 @@ class DatabaseHelper {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         address TEXT,
-        phone TEXT
+        phone TEXT,
+        firebase_id TEXT,
+        updated_at TEXT,
+        synced INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
@@ -78,6 +83,8 @@ class DatabaseHelper {
         notes TEXT,
         bon_number TEXT,
         image_path TEXT,
+        firebase_id TEXT,
+        updated_at TEXT,
         synced INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (client_id)
           REFERENCES clients(id)
@@ -122,6 +129,8 @@ class DatabaseHelper {
         bon_number TEXT,
         image_path TEXT,
         notes TEXT,
+        firebase_id TEXT,
+        updated_at TEXT,
         synced INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (client_id)
           REFERENCES clients(id)
@@ -156,7 +165,7 @@ class DatabaseHelper {
   }
 
   // =========================================
-  // ترقية قاعدة البيانات
+  // ترقية قاعدة البيانات إلى الإصدار 9
   // =========================================
 
   Future<void> _upgradeDB(
@@ -168,17 +177,28 @@ class DatabaseHelper {
     await _createVisitPointsTable(db);
     await _createOutsideVisitsTable(db);
 
+    // الزبائن
     await _ensureColumn(db, 'clients', 'address', 'TEXT');
     await _ensureColumn(db, 'clients', 'phone', 'TEXT');
+    await _ensureColumn(db, 'clients', 'firebase_id', 'TEXT');
+    await _ensureColumn(db, 'clients', 'updated_at', 'TEXT');
+    await _ensureColumn(
+      db, 'clients', 'synced',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
 
+    // عمليات الجمع
     await _ensureColumn(db, 'collections', 'notes', 'TEXT');
     await _ensureColumn(db, 'collections', 'bon_number', 'TEXT');
     await _ensureColumn(db, 'collections', 'image_path', 'TEXT');
+    await _ensureColumn(db, 'collections', 'firebase_id', 'TEXT');
+    await _ensureColumn(db, 'collections', 'updated_at', 'TEXT');
     await _ensureColumn(
       db, 'collections', 'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
+    // نقاط الزيارة
     await _ensureColumn(db, 'visit_points', 'city', 'TEXT');
     await _ensureColumn(db, 'visit_points', 'address', 'TEXT');
     await _ensureColumn(
@@ -186,6 +206,7 @@ class DatabaseHelper {
       'INTEGER NOT NULL DEFAULT 0',
     );
 
+    // الزيارات خارج التوزيع
     await _ensureColumn(db, 'outside_visits', 'client_id', 'INTEGER');
     await _ensureColumn(
       db, 'outside_visits', 'client_name',
@@ -204,6 +225,8 @@ class DatabaseHelper {
     await _ensureColumn(db, 'outside_visits', 'bon_number', 'TEXT');
     await _ensureColumn(db, 'outside_visits', 'image_path', 'TEXT');
     await _ensureColumn(db, 'outside_visits', 'notes', 'TEXT');
+    await _ensureColumn(db, 'outside_visits', 'firebase_id', 'TEXT');
+    await _ensureColumn(db, 'outside_visits', 'updated_at', 'TEXT');
     await _ensureColumn(
       db, 'outside_visits', 'synced',
       'INTEGER NOT NULL DEFAULT 0',
@@ -220,6 +243,11 @@ class DatabaseHelper {
     await db.execute('''
       CREATE INDEX IF NOT EXISTS idx_clients_name
       ON clients(name)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_clients_synced
+      ON clients(synced)
     ''');
 
     await db.execute('''
@@ -269,7 +297,15 @@ class DatabaseHelper {
 
   Future<int> addClient(Map<String, dynamic> client) async {
     final db = await database;
-    return db.insert('clients', client);
+
+    final data = <String, dynamic>{
+      ...client,
+      'firebase_id': null,
+      'updated_at': _now,
+      'synced': 0,
+    };
+
+    return db.insert('clients', data);
   }
 
   Future<List<Map<String, dynamic>>> getClients() async {
@@ -300,9 +336,15 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
+    final data = <String, dynamic>{
+      ...client,
+      'updated_at': _now,
+      'synced': 0,
+    };
+
     return db.update(
       'clients',
-      client,
+      data,
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -456,6 +498,8 @@ class DatabaseHelper {
 
     final data = <String, dynamic>{
       ...collection,
+      'firebase_id': null,
+      'updated_at': _now,
       'synced': 0,
     };
 
@@ -518,6 +562,7 @@ class DatabaseHelper {
 
     final data = <String, dynamic>{
       ...collection,
+      'updated_at': _now,
       'synced': 0,
     };
 
@@ -574,6 +619,8 @@ class DatabaseHelper {
 
     final data = <String, dynamic>{
       ...visit,
+      'firebase_id': null,
+      'updated_at': _now,
       'synced': 0,
     };
 
@@ -612,6 +659,7 @@ class DatabaseHelper {
 
     final data = <String, dynamic>{
       ...visit,
+      'updated_at': _now,
       'synced': 0,
     };
 
@@ -676,3 +724,93 @@ class DatabaseHelper {
       return deleted;
     });
   }
+
+  // =========================================
+  // بيانات المزامنة - Firebase
+  // =========================================
+
+  Future<List<Map<String, dynamic>>> getUnsyncedClients() async {
+    final db = await database;
+
+    return db.query(
+      'clients',
+      where: 'synced = ?',
+      whereArgs: [0],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getUnsyncedCollections() async {
+    final db = await database;
+
+    return db.query(
+      'collections',
+      where: 'synced = ?',
+      whereArgs: [0],
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> getUnsyncedOutsideVisits() async {
+    final db = await database;
+
+    return db.query(
+      'outside_visits',
+      where: 'synced = ?',
+      whereArgs: [0],
+    );
+  }
+
+  // =========================================
+  // تأكيد نجاح المزامنة
+  // =========================================
+
+  Future<int> markClientSynced(
+    int id,
+    String firebaseId,
+  ) async {
+    final db = await database;
+
+    return db.update(
+      'clients',
+      {
+        'firebase_id': firebaseId,
+        'synced': 1,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> markCollectionSynced(
+    int id,
+    String firebaseId,
+  ) async {
+    final db = await database;
+
+    return db.update(
+      'collections',
+      {
+        'firebase_id': firebaseId,
+        'synced': 1,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> markOutsideVisitSynced(
+    int id,
+    String firebaseId,
+  ) async {
+    final db = await database;
+
+    return db.update(
+      'outside_visits',
+      {
+        'firebase_id': firebaseId,
+        'synced': 1,
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+}
