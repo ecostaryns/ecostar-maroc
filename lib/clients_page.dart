@@ -4,6 +4,7 @@ import 'database/database_helper.dart';
 
 const Color ecoGreen = Color(0xFF16733B);
 const Color ecoYellow = Color(0xFFF2C230);
+const Color ecoBackground = Color(0xFFF4F7F4);
 
 class ClientsPage extends StatefulWidget {
   const ClientsPage({super.key});
@@ -15,15 +16,11 @@ class ClientsPage extends StatefulWidget {
 class _ClientsPageState extends State<ClientsPage> {
   List<Map<String, dynamic>> clients = [];
 
-  final nameController = TextEditingController();
-  final addressController = TextEditingController();
-  final phoneController = TextEditingController();
   final searchController = TextEditingController();
 
-  final formKey = GlobalKey<FormState>();
-
   bool isLoading = true;
-  bool isSaving = false;
+  bool isDeleting = false;
+
   String searchQuery = '';
 
   @override
@@ -32,8 +29,15 @@ class _ClientsPageState extends State<ClientsPage> {
     loadClients();
   }
 
+  // =========================
   // تحميل الزبائن
+  // =========================
+
   Future<void> loadClients() async {
+    if (mounted) {
+      setState(() => isLoading = true);
+    }
+
     try {
       final data = await DatabaseHelper.instance.getClients();
 
@@ -48,12 +52,21 @@ class _ClientsPageState extends State<ClientsPage> {
 
       setState(() => isLoading = false);
 
-      showMessage('تعذر تحميل قائمة الزبائن', isError: true);
+      showMessage(
+        'تعذر تحميل قائمة الزبائن: $e',
+        isError: true,
+      );
     }
   }
 
-  // رسائل التطبيق
-  void showMessage(String message, {bool isError = false}) {
+  // =========================
+  // الرسائل
+  // =========================
+
+  void showMessage(
+    String message, {
+    bool isError = false,
+  }) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -64,37 +77,72 @@ class _ClientsPageState extends State<ClientsPage> {
     );
   }
 
+  // =========================
   // إضافة زبون
-  void showAddClient() {
-    nameController.clear();
-    addressController.clear();
-    phoneController.clear();
+  // =========================
 
+  void showAddClient() {
     showClientForm();
   }
 
+  // =========================
   // تعديل زبون
-  void showEditClient(Map<String, dynamic> client) {
-    nameController.text = (client['name'] ?? '').toString();
-    addressController.text = (client['address'] ?? '').toString();
-    phoneController.text = (client['phone'] ?? '').toString();
+  // =========================
 
-    showClientForm(clientId: client['id'] as int);
+  void showEditClient(Map<String, dynamic> client) {
+    showClientForm(client: client);
   }
 
-  // نافذة الإضافة والتعديل
-  void showClientForm({int? clientId}) {
-    final isEditing = clientId != null;
+  // =========================
+  // نموذج الإضافة والتعديل
+  // =========================
+
+  void showClientForm({
+    Map<String, dynamic>? client,
+  }) {
+    final bool isEditing = client != null;
+
+    final int? clientId = isEditing
+        ? client['id'] as int
+        : null;
+
+    final nameController = TextEditingController(
+      text: (client?['name'] ?? '').toString(),
+    );
+
+    final addressController = TextEditingController(
+      text: (client?['address'] ?? '').toString(),
+    );
+
+    final phoneController = TextEditingController(
+      text: (client?['phone'] ?? '').toString(),
+    );
+
+    final formKey = GlobalKey<FormState>();
+
+    bool dialogSaving = false;
 
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              title: Text(
-                isEditing ? 'تعديل بيانات الزبون' : 'إضافة زبون جديد',
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
               ),
+
+              title: Text(
+                isEditing
+                    ? 'تعديل بيانات الزبون'
+                    : 'إضافة زبون جديد',
+                style: const TextStyle(
+                  color: ecoGreen,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+
               content: SingleChildScrollView(
                 child: Form(
                   key: formKey,
@@ -110,13 +158,17 @@ class _ClientsPageState extends State<ClientsPage> {
                           border: OutlineInputBorder(),
                         ),
                         validator: (value) {
-                          if (value == null || value.trim().isEmpty) {
+                          if (value == null ||
+                              value.trim().isEmpty) {
                             return 'يرجى إدخال اسم الزبون';
                           }
+
                           return null;
                         },
                       ),
-                      const SizedBox(height: 12),
+
+                      const SizedBox(height: 14),
+
                       TextFormField(
                         controller: addressController,
                         textInputAction: TextInputAction.next,
@@ -126,7 +178,9 @@ class _ClientsPageState extends State<ClientsPage> {
                           border: OutlineInputBorder(),
                         ),
                       ),
-                      const SizedBox(height: 12),
+
+                      const SizedBox(height: 14),
+
                       TextFormField(
                         controller: phoneController,
                         keyboardType: TextInputType.phone,
@@ -140,21 +194,26 @@ class _ClientsPageState extends State<ClientsPage> {
                   ),
                 ),
               ),
+
               actions: [
                 TextButton(
-                  onPressed: isSaving
+                  onPressed: dialogSaving
                       ? null
                       : () => Navigator.pop(dialogContext),
                   child: const Text('إلغاء'),
                 ),
+
                 ElevatedButton(
-                  onPressed: isSaving
+                  onPressed: dialogSaving
                       ? null
                       : () async {
-                          if (!formKey.currentState!.validate()) return;
+                          if (!formKey.currentState!.validate()) {
+                            return;
+                          }
 
-                          setState(() => isSaving = true);
-                          setDialogState(() {});
+                          setDialogState(() {
+                            dialogSaving = true;
+                          });
 
                           try {
                             final data = {
@@ -164,19 +223,14 @@ class _ClientsPageState extends State<ClientsPage> {
                             };
 
                             if (isEditing) {
-                              await DatabaseHelper.instance.updateClient(
-                                clientId,
-                                data,
-                              );
+                              await DatabaseHelper.instance
+                                  .updateClient(clientId!, data);
                             } else {
-                              await DatabaseHelper.instance.addClient(data);
+                              await DatabaseHelper.instance
+                                  .addClient(data);
                             }
 
                             if (!mounted) return;
-
-                            nameController.clear();
-                            addressController.clear();
-                            phoneController.clear();
 
                             Navigator.pop(dialogContext);
 
@@ -188,23 +242,25 @@ class _ClientsPageState extends State<ClientsPage> {
                                   : 'تمت إضافة الزبون بنجاح',
                             );
                           } catch (e) {
+                            setDialogState(() {
+                              dialogSaving = false;
+                            });
+
                             if (!mounted) return;
 
                             showMessage(
-                              'حدث خطأ أثناء حفظ بيانات الزبون',
+                              'حدث خطأ أثناء حفظ بيانات الزبون: $e',
                               isError: true,
                             );
-                          } finally {
-                            if (mounted) {
-                              setState(() => isSaving = false);
-                            }
                           }
                         },
+
                   style: ElevatedButton.styleFrom(
                     backgroundColor: ecoGreen,
                     foregroundColor: Colors.white,
                   ),
-                  child: isSaving
+
+                  child: dialogSaving
                       ? const SizedBox(
                           height: 20,
                           width: 20,
@@ -213,20 +269,31 @@ class _ClientsPageState extends State<ClientsPage> {
                             color: Colors.white,
                           ),
                         )
-                      : Text(isEditing ? 'تحديث' : 'حفظ'),
+                      : Text(
+                          isEditing ? 'تحديث' : 'حفظ',
+                        ),
                 ),
               ],
             );
           },
         );
       },
-    );
+    ).then((_) {
+      nameController.dispose();
+      addressController.dispose();
+      phoneController.dispose();
+    });
   }
 
-  // حذف زبون مع التأكيد
+  // =========================
+  // حذف زبون
+  // =========================
+
   Future<void> confirmDeleteClient(
     Map<String, dynamic> client,
   ) async {
+    if (isDeleting) return;
+
     final int id = client['id'] as int;
     final String name = (client['name'] ?? '').toString();
 
@@ -235,17 +302,24 @@ class _ClientsPageState extends State<ClientsPage> {
       builder: (dialogContext) {
         return AlertDialog(
           title: const Text('تأكيد الحذف'),
+
           content: Text(
             'هل تريد حقاً حذف الزبون "$name"؟\n\n'
             'لا يمكن التراجع عن هذه العملية.',
           ),
+
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
+              onPressed: () {
+                Navigator.pop(dialogContext, false);
+              },
               child: const Text('إلغاء'),
             ),
+
             ElevatedButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
+              onPressed: () {
+                Navigator.pop(dialogContext, true);
+              },
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.red,
                 foregroundColor: Colors.white,
@@ -259,8 +333,11 @@ class _ClientsPageState extends State<ClientsPage> {
 
     if (confirmed != true || !mounted) return;
 
+    setState(() => isDeleting = true);
+
     try {
-      final result = await DatabaseHelper.instance.deleteClient(id);
+      final result =
+          await DatabaseHelper.instance.deleteClient(id);
 
       if (!mounted) return;
 
@@ -271,7 +348,10 @@ class _ClientsPageState extends State<ClientsPage> {
       if (result > 0) {
         showMessage('تم حذف الزبون بنجاح');
       } else {
-        showMessage('الزبون غير موجود', isError: true);
+        showMessage(
+          'الزبون غير موجود',
+          isError: true,
+        );
       }
     } on StateError {
       showMessage(
@@ -279,35 +359,55 @@ class _ClientsPageState extends State<ClientsPage> {
         isError: true,
       );
     } catch (e) {
-      showMessage('حدث خطأ أثناء حذف الزبون', isError: true);
+      showMessage(
+        'حدث خطأ أثناء حذف الزبون: $e',
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => isDeleting = false);
+      }
     }
   }
 
+  // =========================
   // البحث
+  // =========================
+
   List<Map<String, dynamic>> get filteredClients {
-    if (searchQuery.trim().isEmpty) return clients;
+    final query = searchQuery.trim().toLowerCase();
+
+    if (query.isEmpty) return clients;
 
     return clients.where((client) {
-      final name = (client['name'] ?? '').toString();
-      final address = (client['address'] ?? '').toString();
-      final phone = (client['phone'] ?? '').toString();
+      final name =
+          (client['name'] ?? '').toString().toLowerCase();
 
-      final query = searchQuery.trim().toLowerCase();
+      final address =
+          (client['address'] ?? '').toString().toLowerCase();
 
-      return name.toLowerCase().contains(query) ||
-          address.toLowerCase().contains(query) ||
-          phone.toLowerCase().contains(query);
+      final phone =
+          (client['phone'] ?? '').toString().toLowerCase();
+
+      return name.contains(query) ||
+          address.contains(query) ||
+          phone.contains(query);
     }).toList();
   }
 
+  // =========================
+  // تحرير الموارد
+  // =========================
+
   @override
   void dispose() {
-    nameController.dispose();
-    addressController.dispose();
-    phoneController.dispose();
     searchController.dispose();
     super.dispose();
   }
+
+  // =========================
+  // واجهة الصفحة
+  // =========================
 
   @override
   Widget build(BuildContext context) {
@@ -315,14 +415,20 @@ class _ClientsPageState extends State<ClientsPage> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
+
       child: Scaffold(
+        backgroundColor: ecoBackground,
+
         appBar: AppBar(
           title: const Text(
             'الزبائن والمحلات',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+            ),
           ),
           backgroundColor: ecoGreen,
           foregroundColor: Colors.white,
+          centerTitle: true,
         ),
 
         floatingActionButton: FloatingActionButton.extended(
@@ -336,30 +442,42 @@ class _ClientsPageState extends State<ClientsPage> {
         body: Column(
           children: [
             // البحث
+
             Padding(
               padding: const EdgeInsets.all(16),
               child: TextField(
                 controller: searchController,
+
                 onChanged: (value) {
-                  setState(() => searchQuery = value);
+                  setState(() {
+                    searchQuery = value;
+                  });
                 },
+
                 decoration: InputDecoration(
                   hintText: 'البحث عن زبون أو محل...',
+
                   prefixIcon: const Icon(
                     Icons.search,
                     color: ecoGreen,
                   ),
+
                   suffixIcon: searchQuery.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             searchController.clear();
-                            setState(() => searchQuery = '');
+
+                            setState(() {
+                              searchQuery = '';
+                            });
                           },
                         )
                       : null,
+
                   filled: true,
                   fillColor: Colors.white,
+
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
@@ -369,22 +487,35 @@ class _ClientsPageState extends State<ClientsPage> {
             ),
 
             // عدد الزبائن
+
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 18,
+              ),
+
               child: Row(
                 children: [
-                  const Icon(Icons.store, color: ecoGreen),
+                  const Icon(
+                    Icons.store,
+                    color: ecoGreen,
+                  ),
+
                   const SizedBox(width: 8),
+
                   const Text(
                     'عدد الزبائن المسجلين:',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
+
                   const Spacer(),
+
                   Text(
                     '${clients.length}',
                     style: const TextStyle(
                       color: ecoGreen,
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -392,9 +523,10 @@ class _ClientsPageState extends State<ClientsPage> {
               ),
             ),
 
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
 
             // القائمة
+
             Expanded(
               child: isLoading
                   ? const Center(
@@ -402,21 +534,26 @@ class _ClientsPageState extends State<ClientsPage> {
                         color: ecoGreen,
                       ),
                     )
+
                   : displayedClients.isEmpty
                       ? Center(
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisAlignment:
+                                MainAxisAlignment.center,
                             children: [
                               const Icon(
                                 Icons.store_outlined,
                                 size: 65,
                                 color: Colors.grey,
                               ),
+
                               const SizedBox(height: 12),
+
                               Text(
                                 clients.isEmpty
                                     ? 'لا توجد محلات مسجلة حالياً'
                                     : 'لا توجد نتائج مطابقة للبحث',
+
                                 style: const TextStyle(
                                   color: Colors.grey,
                                   fontSize: 15,
@@ -425,33 +562,50 @@ class _ClientsPageState extends State<ClientsPage> {
                             ],
                           ),
                         )
+
                       : RefreshIndicator(
                           color: ecoGreen,
                           onRefresh: loadClients,
+
                           child: ListView.builder(
                             padding: const EdgeInsets.fromLTRB(
-                              12, 8, 12, 90,
+                              12,
+                              8,
+                              12,
+                              90,
                             ),
+
                             itemCount: displayedClients.length,
+
                             itemBuilder: (context, index) {
-                              final client = displayedClients[index];
+                              final client =
+                                  displayedClients[index];
 
                               final name =
                                   (client['name'] ?? '').toString();
+
                               final address =
                                   (client['address'] ?? '').toString();
+
                               final phone =
                                   (client['phone'] ?? '').toString();
 
                               return Card(
                                 elevation: 2,
                                 color: Colors.white,
-                                margin: const EdgeInsets.only(bottom: 10),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
+
+                                margin: const EdgeInsets.only(
+                                  bottom: 10,
                                 ),
+
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(14),
+                                ),
+
                                 child: ListTile(
-                                  contentPadding: const EdgeInsets.all(12),
+                                  contentPadding:
+                                      const EdgeInsets.all(12),
 
                                   leading: const CircleAvatar(
                                     backgroundColor: ecoYellow,
@@ -470,38 +624,54 @@ class _ClientsPageState extends State<ClientsPage> {
                                   ),
 
                                   subtitle: Padding(
-                                    padding: const EdgeInsets.only(top: 8),
+                                    padding: const EdgeInsets.only(
+                                      top: 8,
+                                    ),
+
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
+
                                       children: [
                                         if (address.isNotEmpty)
                                           Text('العنوان: $address'),
+
                                         if (phone.isNotEmpty)
                                           Text('الهاتف: $phone'),
                                       ],
                                     ),
                                   ),
 
-                                  // أزرار التعديل والحذف
                                   trailing: Wrap(
                                     spacing: 0,
+
                                     children: [
                                       IconButton(
                                         tooltip: 'تعديل',
-                                        onPressed: () {
-                                          showEditClient(client);
-                                        },
+
+                                        onPressed: isDeleting
+                                            ? null
+                                            : () {
+                                                showEditClient(client);
+                                              },
+
                                         icon: const Icon(
                                           Icons.edit,
                                           color: ecoGreen,
                                         ),
                                       ),
+
                                       IconButton(
                                         tooltip: 'حذف',
-                                        onPressed: () {
-                                          confirmDeleteClient(client);
-                                        },
+
+                                        onPressed: isDeleting
+                                            ? null
+                                            : () {
+                                                confirmDeleteClient(
+                                                  client,
+                                                );
+                                              },
+
                                         icon: const Icon(
                                           Icons.delete_outline,
                                           color: Colors.red,
