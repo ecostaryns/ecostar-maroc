@@ -9,9 +9,9 @@ class DatabaseHelper {
 
   DatabaseHelper._init();
 
-  // =========================
+  // =========================================
   // قاعدة البيانات
-  // =========================
+  // =========================================
 
   Future<Database> get database async {
     if (_database != null && _database!.isOpen) {
@@ -28,7 +28,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 6,
+      version: 7,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -37,15 +37,20 @@ class DatabaseHelper {
     );
   }
 
-  // =========================
-  // إنشاء الجداول
-  // =========================
+  // =========================================
+  // إنشاء قاعدة البيانات
+  // =========================================
 
   Future<void> _createDB(Database db, int version) async {
     await _createCoreTables(db);
     await _createVisitPointsTable(db);
+    await _createOutsideVisitsTable(db);
     await _createIndexes(db);
   }
+
+  // =========================================
+  // جدول الزبائن وعمليات الجمع
+  // =========================================
 
   Future<void> _createCoreTables(Database db) async {
     await db.execute('''
@@ -68,15 +73,15 @@ class DatabaseHelper {
         image_path TEXT,
         synced INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (client_id)
-          REFERENCES clients (id)
+          REFERENCES clients(id)
           ON DELETE RESTRICT
       )
     ''');
   }
 
-  // =========================
-  // نقاط الزيارة
-  // =========================
+  // =========================================
+  // نقاط الزيارة الموزعة
+  // =========================================
 
   Future<void> _createVisitPointsTable(Database db) async {
     await db.execute('''
@@ -87,15 +92,41 @@ class DatabaseHelper {
         address TEXT,
         sort_order INTEGER NOT NULL DEFAULT 0,
         FOREIGN KEY (client_id)
-          REFERENCES clients (id)
+          REFERENCES clients(id)
           ON DELETE RESTRICT
       )
     ''');
   }
 
-  // =========================
+  // =========================================
+  // الزيارات خارج التوزيع
+  // =========================================
+
+  Future<void> _createOutsideVisitsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS outside_visits (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        client_id INTEGER,
+        client_name TEXT NOT NULL,
+        city TEXT,
+        address TEXT,
+        date TEXT NOT NULL,
+        quantity REAL NOT NULL DEFAULT 0,
+        bon_number TEXT,
+        image_path TEXT,
+        notes TEXT,
+        synced INTEGER NOT NULL DEFAULT 0,
+
+        FOREIGN KEY (client_id)
+          REFERENCES clients(id)
+          ON DELETE SET NULL
+      )
+    ''');
+  }
+
+  // =========================================
   // التأكد من وجود الأعمدة
-  // =========================
+  // =========================================
 
   Future<void> _ensureColumn(
     Database db,
@@ -118,9 +149,9 @@ class DatabaseHelper {
     }
   }
 
-  // =========================
+  // =========================================
   // ترقية قاعدة البيانات
-  // =========================
+  // =========================================
 
   Future<void> _upgradeDB(
     Database db,
@@ -151,12 +182,14 @@ class DatabaseHelper {
       'INTEGER NOT NULL DEFAULT 0',
     );
 
+    await _createOutsideVisitsTable(db);
+
     await _createIndexes(db);
   }
 
-  // =========================
+  // =========================================
   // الفهارس
-  // =========================
+  // =========================================
 
   Future<void> _createIndexes(Database db) async {
     await db.execute('''
@@ -178,11 +211,21 @@ class DatabaseHelper {
       CREATE INDEX IF NOT EXISTS idx_visit_points_client
       ON visit_points(client_id)
     ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_outside_visits_date
+      ON outside_visits(date)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_outside_visits_synced
+      ON outside_visits(synced)
+    ''');
   }
 
-  // =========================
+  // =========================================
   // الزبائن
-  // =========================
+  // =========================================
 
   Future<int> addClient(
     Map<String, dynamic> client,
@@ -256,6 +299,9 @@ class DatabaseHelper {
         );
       }
 
+      // الزيارات خارج التوزيع تحتفظ باسم الزبون
+      // ويصبح client_id فارغاً عند الحذف.
+
       return txn.delete(
         'clients',
         where: 'id = ?',
@@ -283,9 +329,9 @@ class DatabaseHelper {
     );
   }
 
-  // =========================
+  // =========================================
   // نقاط الزيارة
-  // =========================
+  // =========================================
 
   Future<int> addVisitPoint(
     Map<String, dynamic> point,
@@ -336,19 +382,21 @@ class DatabaseHelper {
     );
   }
 
-  // =========================
+  // =========================================
   // عمليات جمع الزيت
-  // =========================
+  // =========================================
 
   Future<int> addCollection(
     Map<String, dynamic> collection,
   ) async {
     final db = await database;
 
-    return db.insert(
-      'collections',
-      collection,
-    );
+    final data = <String, dynamic>{
+      ...collection,
+      'synced': 0,
+    };
+
+    return db.insert('collections', data);
   }
 
   Future<List<Map<String, dynamic>>> getCollections() async {
@@ -409,9 +457,14 @@ class DatabaseHelper {
   ) async {
     final db = await database;
 
+    final data = <String, dynamic>{
+      ...collection,
+      'synced': 0,
+    };
+
     return db.update(
       'collections',
-      collection,
+      data,
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -427,9 +480,79 @@ class DatabaseHelper {
     );
   }
 
-  // =========================
+  // =========================================
+  // الزيارات خارج التوزيع
+  // =========================================
+
+  Future<int> addOutsideVisit(
+    Map<String, dynamic> visit,
+  ) async {
+    final db = await database;
+
+    final data = <String, dynamic>{
+      ...visit,
+      'synced': 0,
+    };
+
+    return db.insert('outside_visits', data);
+  }
+
+  Future<List<Map<String, dynamic>>> getOutsideVisits() async {
+    final db = await database;
+
+    return db.query(
+      'outside_visits',
+      orderBy: 'date DESC, id DESC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getOutsideVisitById(
+    int id,
+  ) async {
+    final db = await database;
+
+    final result = await db.query(
+      'outside_visits',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    return result.isEmpty ? null : result.first;
+  }
+
+  Future<int> updateOutsideVisit(
+    int id,
+    Map<String, dynamic> visit,
+  ) async {
+    final db = await database;
+
+    final data = <String, dynamic>{
+      ...visit,
+      'synced': 0,
+    };
+
+    return db.update(
+      'outside_visits',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteOutsideVisit(int id) async {
+    final db = await database;
+
+    return db.delete(
+      'outside_visits',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // =========================================
   // المزامنة مع Firebase
-  // =========================
+  // =========================================
 
   Future<List<Map<String, dynamic>>>
       getUnsyncedCollections() async {
@@ -465,9 +588,43 @@ class DatabaseHelper {
     );
   }
 
-  // =========================
+  Future<List<Map<String, dynamic>>>
+      getUnsyncedOutsideVisits() async {
+    final db = await database;
+
+    return db.query(
+      'outside_visits',
+      where: 'synced = ?',
+      whereArgs: [0],
+      orderBy: 'id ASC',
+    );
+  }
+
+  Future<int> markOutsideVisitAsSynced(int id) async {
+    final db = await database;
+
+    return db.update(
+      'outside_visits',
+      {'synced': 1},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> markOutsideVisitAsUnsynced(int id) async {
+    final db = await database;
+
+    return db.update(
+      'outside_visits',
+      {'synced': 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // =========================================
   // الإحصائيات
-  // =========================
+  // =========================================
 
   Future<double> getTotalCollectedQuantity() async {
     final db = await database;
@@ -494,6 +651,17 @@ class DatabaseHelper {
     return (result.first['total'] as num).toDouble();
   }
 
+  Future<double> getOutsideVisitsQuantity() async {
+    final db = await database;
+
+    final result = await db.rawQuery('''
+      SELECT COALESCE(SUM(quantity), 0) AS total
+      FROM outside_visits
+    ''');
+
+    return (result.first['total'] as num).toDouble();
+  }
+
   Future<int> getClientsCount() async {
     final db = await database;
 
@@ -514,6 +682,16 @@ class DatabaseHelper {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
+  Future<int> getOutsideVisitsCount() async {
+    final db = await database;
+
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) AS total FROM outside_visits',
+    );
+
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
   Future<int> getUnsyncedCollectionsCount() async {
     final db = await database;
 
@@ -526,14 +704,27 @@ class DatabaseHelper {
     return Sqflite.firstIntValue(result) ?? 0;
   }
 
-  // =========================
+  Future<int> getUnsyncedOutsideVisitsCount() async {
+    final db = await database;
+
+    final result = await db.rawQuery('''
+      SELECT COUNT(*) AS total
+      FROM outside_visits
+      WHERE synced = 0
+    ''');
+
+    return Sqflite.firstIntValue(result) ?? 0;
+  }
+
+  // =========================================
   // إغلاق قاعدة البيانات
-  // =========================
+  // =========================================
 
   Future<void> closeDatabase() async {
-    if (_database != null) {
+    if (_database != null && _database!.isOpen) {
       await _database!.close();
-      _database = null;
     }
+
+    _database = null;
   }
 }
