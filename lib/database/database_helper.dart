@@ -562,3 +562,117 @@ class DatabaseHelper {
       return result;
     });
   }
+
+  // =========================================
+  // الزيارات خارج التوزيع
+  // =========================================
+
+  Future<int> addOutsideVisit(
+    Map<String, dynamic> visit,
+  ) async {
+    final db = await database;
+
+    final data = <String, dynamic>{
+      ...visit,
+      'synced': 0,
+    };
+
+    return db.insert('outside_visits', data);
+  }
+
+  Future<List<Map<String, dynamic>>> getOutsideVisits() async {
+    final db = await database;
+
+    return db.query(
+      'outside_visits',
+      orderBy: 'date DESC, id DESC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getOutsideVisitById(
+    int id,
+  ) async {
+    final db = await database;
+
+    final result = await db.query(
+      'outside_visits',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    return result.isEmpty ? null : result.first;
+  }
+
+  Future<int> updateOutsideVisit(
+    int id,
+    Map<String, dynamic> visit,
+  ) async {
+    final db = await database;
+
+    final data = <String, dynamic>{
+      ...visit,
+      'synced': 0,
+    };
+
+    return db.update(
+      'outside_visits',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // =========================================
+  // حذف الصور
+  // =========================================
+
+  Future<void> _deleteImageFile(String? imagePath) async {
+    if (imagePath == null || imagePath.isEmpty) {
+      return;
+    }
+
+    try {
+      final imageFile = File(imagePath);
+
+      if (await imageFile.exists()) {
+        await imageFile.delete();
+      }
+    } catch (_) {
+      // لا نلغي حذف السجل بسبب خطأ حذف الصورة.
+    }
+  }
+
+  // =========================================
+  // حذف الزيارة وصورتها
+  // =========================================
+
+  Future<int> deleteOutsideVisit(int id) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final result = await txn.query(
+        'outside_visits',
+        columns: ['image_path'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+
+      if (result.isEmpty) return 0;
+
+      final deleted = await txn.delete(
+        'outside_visits',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+      if (deleted > 0) {
+        await _deleteImageFile(
+          result.first['image_path'] as String?,
+        );
+      }
+
+      return deleted;
+    });
+  }
