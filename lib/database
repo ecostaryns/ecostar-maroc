@@ -26,7 +26,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 5,
+      version: 6,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -36,7 +36,7 @@ class DatabaseHelper {
   }
 
   // =========================
-  // إنشاء الجداول
+  // إنشاء قاعدة البيانات
   // =========================
 
   Future<void> _createDB(Database db, int version) async {
@@ -69,6 +69,10 @@ class DatabaseHelper {
     await _createIndexes(db);
   }
 
+  // =========================
+  // جدول نقاط الزيارة
+  // =========================
+
   Future<void> _createVisitPointsTable(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS visit_points (
@@ -85,6 +89,31 @@ class DatabaseHelper {
   }
 
   // =========================
+  // إضافة عمود عند الحاجة
+  // =========================
+
+  Future<void> _ensureColumn(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final columns = await db.rawQuery(
+      'PRAGMA table_info($table)',
+    );
+
+    final exists = columns.any(
+      (item) => item['name'] == column,
+    );
+
+    if (!exists) {
+      await db.execute(
+        'ALTER TABLE $table ADD COLUMN $column $definition',
+      );
+    }
+  }
+
+  // =========================
   // ترقية قاعدة البيانات
   // =========================
 
@@ -93,31 +122,28 @@ class DatabaseHelper {
     int oldVersion,
     int newVersion,
   ) async {
-    if (oldVersion < 3) {
-      await _createVisitPointsTable(db);
-    }
+    await _createVisitPointsTable(db);
 
-    if (oldVersion < 5) {
-      final columns = await db.rawQuery(
-        'PRAGMA table_info(collections)',
-      );
+    await _ensureColumn(
+      db,
+      'collections',
+      'bon_number',
+      'TEXT',
+    );
 
-      final columnNames = columns
-          .map((column) => column['name'])
-          .toSet();
+    await _ensureColumn(
+      db,
+      'collections',
+      'image_path',
+      'TEXT',
+    );
 
-      if (!columnNames.contains('bon_number')) {
-        await db.execute(
-          'ALTER TABLE collections ADD COLUMN bon_number TEXT',
-        );
-      }
-
-      if (!columnNames.contains('image_path')) {
-        await db.execute(
-          'ALTER TABLE collections ADD COLUMN image_path TEXT',
-        );
-      }
-    }
+    await _ensureColumn(
+      db,
+      'collections',
+      'synced',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
 
     await _createIndexes(db);
   }
@@ -152,7 +178,9 @@ class DatabaseHelper {
   // الزبائن
   // =========================
 
-  Future<int> addClient(Map<String, dynamic> client) async {
+  Future<int> addClient(
+    Map<String, dynamic> client,
+  ) async {
     final db = await database;
 
     return db.insert('clients', client);
@@ -184,33 +212,35 @@ class DatabaseHelper {
   Future<int> deleteClient(int id) async {
     final db = await database;
 
-    final collections = await db.query(
-      'collections',
-      columns: ['id'],
-      where: 'client_id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-
-    final points = await db.query(
-      'visit_points',
-      columns: ['id'],
-      where: 'client_id = ?',
-      whereArgs: [id],
-      limit: 1,
-    );
-
-    if (collections.isNotEmpty || points.isNotEmpty) {
-      throw StateError(
-        'لا يمكن حذف الزبون لأنه مرتبط ببيانات مسجلة',
+    return db.transaction((txn) async {
+      final collections = await txn.query(
+        'collections',
+        columns: ['id'],
+        where: 'client_id = ?',
+        whereArgs: [id],
+        limit: 1,
       );
-    }
 
-    return db.delete(
-      'clients',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+      final points = await txn.query(
+        'visit_points',
+        columns: ['id'],
+        where: 'client_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+
+      if (collections.isNotEmpty || points.isNotEmpty) {
+        throw StateError(
+          'لا يمكن حذف الزبون لأنه مرتبط ببيانات مسجلة',
+        );
+      }
+
+      return txn.delete(
+        'clients',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
   }
 
   Future<List<Map<String, dynamic>>> searchClients(
@@ -255,8 +285,9 @@ class DatabaseHelper {
       FROM visit_points
       INNER JOIN clients
         ON clients.id = visit_points.client_id
-      ORDER BY visit_points.sort_order ASC,
-               visit_points.id ASC
+      ORDER BY
+        visit_points.sort_order ASC,
+        visit_points.id ASC
     ''');
   }
 
@@ -311,8 +342,9 @@ class DatabaseHelper {
       FROM collections
       INNER JOIN clients
         ON clients.id = collections.client_id
-      ORDER BY collections.date DESC,
-               collections.id DESC
+      ORDER BY
+        collections.date DESC,
+        collections.id DESC
     ''');
   }
 
@@ -341,10 +373,11 @@ class DatabaseHelper {
   }
 
   // =========================
-  // المزامنة مع Firebase مستقبلاً
+  // المزامنة مع Firebase
   // =========================
 
-  Future<List<Map<String, dynamic>>> getUnsyncedCollections() async {
+  Future<List<Map<String, dynamic>>>
+      getUnsyncedCollections() async {
     final db = await database;
 
     return db.query(
