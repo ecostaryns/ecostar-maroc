@@ -262,3 +262,185 @@ class DatabaseHelper {
       ON outside_visits(client_id)
     ''');
   }
+
+  // =========================================
+  // الزبائن
+  // =========================================
+
+  Future<int> addClient(Map<String, dynamic> client) async {
+    final db = await database;
+    return db.insert('clients', client);
+  }
+
+  Future<List<Map<String, dynamic>>> getClients() async {
+    final db = await database;
+
+    return db.query(
+      'clients',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+  }
+
+  Future<Map<String, dynamic>?> getClientById(int id) async {
+    final db = await database;
+
+    final result = await db.query(
+      'clients',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    return result.isEmpty ? null : result.first;
+  }
+
+  Future<int> updateClient(
+    int id,
+    Map<String, dynamic> client,
+  ) async {
+    final db = await database;
+
+    return db.update(
+      'clients',
+      client,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> deleteClient(int id) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final collections = await txn.query(
+        'collections',
+        columns: ['id'],
+        where: 'client_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+
+      final points = await txn.query(
+        'visit_points',
+        columns: ['id'],
+        where: 'client_id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+
+      if (collections.isNotEmpty || points.isNotEmpty) {
+        throw StateError(
+          'لا يمكن حذف الزبون لأنه مرتبط ببيانات مسجلة',
+        );
+      }
+
+      return txn.delete(
+        'clients',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> searchClients(
+    String query,
+  ) async {
+    final db = await database;
+    final value = '%${query.trim()}%';
+
+    return db.query(
+      'clients',
+      where: 'name LIKE ? OR address LIKE ? OR phone LIKE ?',
+      whereArgs: [value, value, value],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+  }
+
+  // =========================================
+  // نقاط الزيارة
+  // =========================================
+
+  Future<void> _checkVisitPointDuplicate(
+    Transaction txn,
+    int clientId, {
+    int? editingPointId,
+  }) async {
+    final result = await txn.query(
+      'visit_points',
+      columns: ['id'],
+      where: editingPointId == null
+          ? 'client_id = ?'
+          : 'client_id = ? AND id != ?',
+      whereArgs: editingPointId == null
+          ? [clientId]
+          : [clientId, editingPointId],
+      limit: 1,
+    );
+
+    if (result.isNotEmpty) {
+      throw StateError(
+        'هذا الزبون موجود بالفعل في نقاط التوزيع',
+      );
+    }
+  }
+
+  Future<int> addVisitPoint(
+    Map<String, dynamic> point,
+  ) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final clientId = (point['client_id'] as num).toInt();
+
+      await _checkVisitPointDuplicate(txn, clientId);
+
+      return txn.insert('visit_points', point);
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> getVisitPoints() async {
+    final db = await database;
+
+    return db.rawQuery('''
+      SELECT visit_points.*,
+             clients.name AS client_name,
+             clients.phone AS client_phone
+      FROM visit_points
+      INNER JOIN clients ON clients.id = visit_points.client_id
+      ORDER BY visit_points.sort_order ASC, visit_points.id ASC
+    ''');
+  }
+
+  Future<int> updateVisitPoint(
+    int id,
+    Map<String, dynamic> point,
+  ) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final clientId = (point['client_id'] as num).toInt();
+
+      await _checkVisitPointDuplicate(
+        txn,
+        clientId,
+        editingPointId: id,
+      );
+
+      return txn.update(
+        'visit_points',
+        point,
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    });
+  }
+
+  Future<int> deleteVisitPoint(int id) async {
+    final db = await database;
+
+    return db.delete(
+      'visit_points',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
