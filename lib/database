@@ -1,4 +1,6 @@
 
+import 'dart:io';
+
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 
@@ -28,7 +30,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 7,
+      version: 8,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -49,7 +51,7 @@ class DatabaseHelper {
   }
 
   // =========================================
-  // جدول الزبائن وعمليات الجمع
+  // الجداول الأساسية
   // =========================================
 
   Future<void> _createCoreTables(Database db) async {
@@ -160,6 +162,16 @@ class DatabaseHelper {
   ) async {
     await _createCoreTables(db);
     await _createVisitPointsTable(db);
+    await _createOutsideVisitsTable(db);
+
+    // أعمدة عمليات الجمع
+
+    await _ensureColumn(
+      db,
+      'collections',
+      'notes',
+      'TEXT',
+    );
 
     await _ensureColumn(
       db,
@@ -182,7 +194,77 @@ class DatabaseHelper {
       'INTEGER NOT NULL DEFAULT 0',
     );
 
-    await _createOutsideVisitsTable(db);
+    // أعمدة الزيارات خارج التوزيع
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'client_id',
+      'INTEGER',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'client_name',
+      "TEXT NOT NULL DEFAULT ''",
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'city',
+      'TEXT',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'address',
+      'TEXT',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'date',
+      "TEXT NOT NULL DEFAULT ''",
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'quantity',
+      'REAL NOT NULL DEFAULT 0',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'bon_number',
+      'TEXT',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'image_path',
+      'TEXT',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'notes',
+      'TEXT',
+    );
+
+    await _ensureColumn(
+      db,
+      'outside_visits',
+      'synced',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
 
     await _createIndexes(db);
   }
@@ -231,7 +313,6 @@ class DatabaseHelper {
     Map<String, dynamic> client,
   ) async {
     final db = await database;
-
     return db.insert('clients', client);
   }
 
@@ -244,9 +325,7 @@ class DatabaseHelper {
     );
   }
 
-  Future<Map<String, dynamic>?> getClientById(
-    int id,
-  ) async {
+  Future<Map<String, dynamic>?> getClientById(int id) async {
     final db = await database;
 
     final result = await db.query(
@@ -299,9 +378,6 @@ class DatabaseHelper {
         );
       }
 
-      // الزيارات خارج التوزيع تحتفظ باسم الزبون
-      // ويصبح client_id فارغاً عند الحذف.
-
       return txn.delete(
         'clients',
         where: 'id = ?',
@@ -314,7 +390,6 @@ class DatabaseHelper {
     String query,
   ) async {
     final db = await database;
-
     final value = '%${query.trim()}%';
 
     return db.query(
@@ -337,7 +412,6 @@ class DatabaseHelper {
     Map<String, dynamic> point,
   ) async {
     final db = await database;
-
     return db.insert('visit_points', point);
   }
 
@@ -540,14 +614,38 @@ class DatabaseHelper {
     );
   }
 
+  // حذف الزيارة وصورتها
+
   Future<int> deleteOutsideVisit(int id) async {
     final db = await database;
 
-    return db.delete(
+    final visit = await getOutsideVisitById(id);
+
+    if (visit == null) return 0;
+
+    final result = await db.delete(
       'outside_visits',
       where: 'id = ?',
       whereArgs: [id],
     );
+
+    if (result > 0) {
+      final imagePath = visit['image_path'] as String?;
+
+      if (imagePath != null && imagePath.isNotEmpty) {
+        try {
+          final imageFile = File(imagePath);
+
+          if (await imageFile.exists()) {
+            await imageFile.delete();
+          }
+        } catch (_) {
+          // لا نلغي حذف الزيارة بسبب خطأ حذف الصورة.
+        }
+      }
+    }
+
+    return result;
   }
 
   // =========================================
