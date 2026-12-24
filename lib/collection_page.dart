@@ -1,4 +1,3 @@
-
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -27,9 +26,9 @@ class _CollectionPageState extends State<CollectionPage> {
   final ImagePicker imagePicker = ImagePicker();
 
   List<Map<String, dynamic>> clients = [];
+
   int? selectedClient;
   DateTime selectedDate = DateTime.now();
-
   XFile? bonImage;
 
   bool loading = true;
@@ -151,13 +150,17 @@ class _CollectionPageState extends State<CollectionPage> {
     setState(() => saving = true);
 
     try {
+      final quantityText = quantityController.text
+          .trim()
+          .replaceAll(',', '.');
+
+      final quantity = double.parse(quantityText);
+
       final imagePath = await saveImageLocally();
 
       await DatabaseHelper.instance.addCollection({
         'client_id': selectedClient,
-        'quantity': double.parse(
-          quantityController.text.trim(),
-        ),
+        'quantity': quantity,
         'date': selectedDate.toIso8601String(),
         'bon_number': bonController.text.trim(),
         'image_path': imagePath,
@@ -246,9 +249,9 @@ class _CollectionPageState extends State<CollectionPage> {
                             onChanged: saving
                                 ? null
                                 : (value) {
-                                    setState(
-                                      () => selectedClient = value,
-                                    );
+                                    setState(() {
+                                      selectedClient = value;
+                                    });
                                   },
                             validator: (value) =>
                                 value == null ? 'اختر الزبون' : null,
@@ -263,17 +266,20 @@ class _CollectionPageState extends State<CollectionPage> {
                               decimal: true,
                             ),
                             decoration: const InputDecoration(
-                              labelText: 'الكمية باللتر',
-                              prefixIcon: Icon(Icons.water_drop),
+                              labelText: 'الكمية بالكيلوغرام (kg)',
+                              prefixIcon: Icon(Icons.scale),
                               border: OutlineInputBorder(),
                             ),
                             validator: (value) {
                               final number = double.tryParse(
-                                (value ?? '').trim(),
+                                (value ?? '')
+                                    .trim()
+                                    .replaceAll(',', '.'),
                               );
 
-                              if (number == null || number <= 0) {
-                                return 'أدخل كمية صحيحة';
+                              if (number == null || !number.isFinite ||
+                                  number <= 0) {
+                                return 'أدخل كمية صحيحة بالكيلوغرام';
                               }
 
                               return null;
@@ -285,7 +291,7 @@ class _CollectionPageState extends State<CollectionPage> {
                           TextFormField(
                             controller: bonController,
                             decoration: const InputDecoration(
-                              labelText: 'رقم البون',
+                              labelText: 'رقم البون (اختياري)',
                               prefixIcon: Icon(Icons.receipt_long),
                               border: OutlineInputBorder(),
                             ),
@@ -297,7 +303,7 @@ class _CollectionPageState extends State<CollectionPage> {
                             controller: notesController,
                             maxLines: 3,
                             decoration: const InputDecoration(
-                              labelText: 'ملاحظات',
+                              labelText: 'ملاحظات (اختياري)',
                               prefixIcon: Icon(Icons.notes),
                               border: OutlineInputBorder(),
                             ),
@@ -320,9 +326,9 @@ class _CollectionPageState extends State<CollectionPage> {
                                       );
 
                                       if (date != null && mounted) {
-                                        setState(
-                                          () => selectedDate = date,
-                                        );
+                                        setState(() {
+                                          selectedDate = date;
+                                        });
                                       }
                                     },
                               icon: const Icon(Icons.calendar_month),
@@ -340,7 +346,9 @@ class _CollectionPageState extends State<CollectionPage> {
                               onPressed:
                                   saving ? null : showImageOptions,
                               icon: const Icon(Icons.camera_alt),
-                              label: const Text('إرفاق صورة البون'),
+                              label: const Text(
+                                'إرفاق صورة البون (اختياري)',
+                              ),
                             ),
                           ),
 
