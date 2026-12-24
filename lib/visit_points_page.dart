@@ -29,10 +29,13 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
     if (query.isEmpty) return points;
 
     return points.where((point) {
-      final name = (point['client_name'] ?? '').toString().toLowerCase();
+      final name =
+          (point['client_name'] ?? '').toString().toLowerCase();
       final city = (point['city'] ?? '').toString().toLowerCase();
-      final address = (point['address'] ?? '').toString().toLowerCase();
-      final phone = (point['client_phone'] ?? '').toString().toLowerCase();
+      final address =
+          (point['address'] ?? '').toString().toLowerCase();
+      final phone =
+          (point['client_phone'] ?? '').toString().toLowerCase();
 
       return name.contains(query) ||
           city.contains(query) ||
@@ -91,7 +94,7 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
 
       setState(() {
         isLoading = false;
-        loadError = 'تعذر تحميل نقاط الزيارة';
+        loadError = 'تعذر تحميل نقاط الزيارة. حاول مرة أخرى.';
       });
     }
   }
@@ -128,8 +131,15 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
 
     final formKey = GlobalKey<FormState>();
 
-    int? selectedClient =
+    final oldClientId =
         (point?['client_id'] as num?)?.toInt();
+
+    // التأكد من أن الزبون المحدد موجود فعلاً في القائمة.
+    int? selectedClient = clients.any(
+      (client) => (client['id'] as num?)?.toInt() == oldClientId,
+    )
+        ? oldClientId
+        : null;
 
     final cityController = TextEditingController(
       text: point?['city']?.toString() ?? '',
@@ -205,6 +215,7 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
 
                       TextFormField(
                         controller: cityController,
+                        enabled: !isSaving,
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'المدينة',
@@ -217,6 +228,7 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
 
                       TextFormField(
                         controller: addressController,
+                        enabled: !isSaving,
                         textInputAction: TextInputAction.next,
                         decoration: const InputDecoration(
                           labelText: 'العنوان',
@@ -229,6 +241,7 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
 
                       TextFormField(
                         controller: orderController,
+                        enabled: !isSaving,
                         keyboardType: TextInputType.number,
                         decoration: const InputDecoration(
                           labelText: 'ترتيب الزيارة',
@@ -424,10 +437,10 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
 
   // بطاقة نقطة الزيارة
 
-  Widget buildPointCard(
-    Map<String, dynamic> point,
-    int index,
-  ) {
+  Widget buildPointCard(Map<String, dynamic> point) {
+    final sortOrder =
+        (point['sort_order'] as num?)?.toInt() ?? 0;
+
     return Card(
       elevation: 2,
       margin: const EdgeInsets.only(bottom: 12),
@@ -441,7 +454,7 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
           radius: 23,
           backgroundColor: ecoGreen,
           child: Text(
-            '${index + 1}',
+            sortOrder > 0 ? '$sortOrder' : '-',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
@@ -482,7 +495,7 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    'ترتيب الزيارة: ${point['sort_order']}',
+                    'ترتيب الزيارة: $sortOrder',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                     ),
@@ -715,6 +728,8 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
                                 onRefresh: () =>
                                     loadData(showLoading: false),
                                 child: ListView.builder(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
                                   padding: const EdgeInsets.fromLTRB(
                                     14, 8, 14, 90,
                                   ),
@@ -722,7 +737,6 @@ class _VisitPointsPageState extends State<VisitPointsPage> {
                                   itemBuilder: (context, index) {
                                     return buildPointCard(
                                       displayedPoints[index],
-                                      index,
                                     );
                                   },
                                 ),
