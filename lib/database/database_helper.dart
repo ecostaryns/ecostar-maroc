@@ -444,3 +444,121 @@ class DatabaseHelper {
       whereArgs: [id],
     );
   }
+
+  // =========================================
+  // عمليات جمع الزيت
+  // =========================================
+
+  Future<int> addCollection(
+    Map<String, dynamic> collection,
+  ) async {
+    final db = await database;
+
+    final data = <String, dynamic>{
+      ...collection,
+      'synced': 0,
+    };
+
+    return db.insert('collections', data);
+  }
+
+  Future<List<Map<String, dynamic>>> getCollections() async {
+    final db = await database;
+
+    return db.rawQuery('''
+      SELECT
+        collections.*,
+        clients.name AS client_name,
+        clients.address AS client_address,
+        clients.phone AS client_phone
+      FROM collections
+      INNER JOIN clients
+        ON clients.id = collections.client_id
+      ORDER BY collections.date DESC, collections.id DESC
+    ''');
+  }
+
+  Future<Map<String, dynamic>?> getCollectionById(int id) async {
+    final db = await database;
+
+    final result = await db.rawQuery('''
+      SELECT
+        collections.*,
+        clients.name AS client_name,
+        clients.address AS client_address,
+        clients.phone AS client_phone
+      FROM collections
+      INNER JOIN clients
+        ON clients.id = collections.client_id
+      WHERE collections.id = ?
+      LIMIT 1
+    ''', [id]);
+
+    return result.isEmpty ? null : result.first;
+  }
+
+  Future<List<Map<String, dynamic>>> getCollectionsByClient(
+    int clientId,
+  ) async {
+    final db = await database;
+
+    return db.query(
+      'collections',
+      where: 'client_id = ?',
+      whereArgs: [clientId],
+      orderBy: 'date DESC',
+    );
+  }
+
+  Future<int> updateCollection(
+    int id,
+    Map<String, dynamic> collection,
+  ) async {
+    final db = await database;
+
+    final data = <String, dynamic>{
+      ...collection,
+      'synced': 0,
+    };
+
+    return db.update(
+      'collections',
+      data,
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // =========================================
+  // حذف عملية الجمع وصورتها
+  // =========================================
+
+  Future<int> deleteCollection(int id) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final collection = await txn.query(
+        'collections',
+        columns: ['image_path'],
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+
+      if (collection.isEmpty) return 0;
+
+      final result = await txn.delete(
+        'collections',
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+      if (result > 0) {
+        await _deleteImageFile(
+          collection.first['image_path'] as String?,
+        );
+      }
+
+      return result;
+    });
+  }
