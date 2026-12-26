@@ -116,19 +116,14 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final menuItems = [
       MenuItemData(
-        'تسجيل عملية جمع',
-        Icons.add_circle_outline,
-        ecoGreen,
-      ),
-      MenuItemData(
         'الزبائن والمحلات',
         Icons.storefront,
         ecoYellow,
       ),
       MenuItemData(
-        'نقط الزيارة',
-        Icons.location_on_outlined,
-        ecoYellow,
+        'تسجيل عملية جمع',
+        Icons.add_circle_outline,
+        ecoGreen,
       ),
       MenuItemData(
         'الزيارات خارج التوزيع',
@@ -136,9 +131,9 @@ class HomePage extends StatelessWidget {
         ecoGreen,
       ),
       MenuItemData(
-        'سجل العمليات',
-        Icons.history,
-        ecoGreen,
+        'نقط الزيارة',
+        Icons.location_on_outlined,
+        ecoYellow,
       ),
       MenuItemData(
         'التقارير والإحصائيات',
@@ -146,14 +141,19 @@ class HomePage extends StatelessWidget {
         ecoYellow,
       ),
       MenuItemData(
-        'المزامنة مع Firebase',
-        Icons.cloud_sync,
+        'سجل العمليات',
+        Icons.history,
         ecoGreen,
       ),
       MenuItemData(
         'الإعدادات',
         Icons.settings,
         ecoYellow,
+      ),
+      MenuItemData(
+        'المزامنة مع Firebase',
+        Icons.cloud_sync,
+        ecoGreen,
       ),
       MenuItemData(
         'حول التطبيق',
@@ -173,80 +173,108 @@ class HomePage extends StatelessWidget {
               letterSpacing: 1,
             ),
           ),
+          actions: [
+            IconButton(
+              tooltip: 'المزامنة',
+              onPressed: () {
+                openPage(context, 'المزامنة مع Firebase');
+              },
+              icon: const Icon(Icons.cloud_sync),
+            ),
+          ],
         ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14),
             child: Column(
               children: [
+                // صورة تصميم الصفحة الرئيسية
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.all(18),
+                  padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.06),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
-                  child: Column(
-                    children: [
-                      Image.asset(
-                        'assets/images/logo.png',
-                        height: 115,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stackTrace) {
-                          return const Icon(
+                  child: Image.asset(
+                    'assets/images/ecostar_home_design.png',
+                    width: double.infinity,
+                    height: 220,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) {
+                      return const SizedBox(
+                        height: 180,
+                        child: Center(
+                          child: Icon(
                             Icons.eco,
                             size: 75,
                             color: ecoGreen,
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // رسالة الترحيب
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 14,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: ecoGreen,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Column(
+                    children: [
+                      Text(
                         'مرحباً بك في تطبيق Ecostar Maroc',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          fontSize: 18,
+                          color: Colors.white,
+                          fontSize: 17,
                           fontWeight: FontWeight.bold,
-                          color: ecoGreen,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      const Text(
+                      SizedBox(height: 5),
+                      Text(
                         'نظام تدبير ومتابعة جمع الزيوت المستعملة',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.grey,
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      const Text(
-                        'معاً من أجل بيئة أفضل',
-                        style: TextStyle(
-                          color: ecoGreen,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                          fontSize: 12,
                         ),
                       ),
                     ],
                   ),
                 ),
 
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
 
                 const Align(
                   alignment: Alignment.centerRight,
                   child: Text(
                     'القائمة الرئيسية',
                     style: TextStyle(
-                      fontSize: 20,
+                      fontSize: 19,
                       fontWeight: FontWeight.bold,
                       color: ecoGreen,
                     ),
                   ),
                 ),
 
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 GridView.builder(
                   shrinkWrap: true,
@@ -274,6 +302,7 @@ class HomePage extends StatelessWidget {
                 const SizedBox(height: 18),
 
                 Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(
                     color: ecoGreen,
@@ -297,6 +326,17 @@ class HomePage extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                ),
+
+                const SizedBox(height: 15),
+
+                const Text(
+                  'ECOSTAR MAROC',
+                  style: TextStyle(
+                    color: ecoGreen,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.5,
                   ),
                 ),
               ],
@@ -346,7 +386,15 @@ class MenuCard extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 39, color: color),
+              CircleAvatar(
+                radius: 27,
+                backgroundColor: color.withOpacity(0.13),
+                child: Icon(
+                  icon,
+                  size: 30,
+                  color: color,
+                ),
+              ),
               const SizedBox(height: 12),
               Text(
                 title,
@@ -457,7 +505,7 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
         isThreeLine: true,
         trailing: Text(
-          '${quantity} KG',
+          '$quantity KG',
           style: const TextStyle(
             color: ecoGreen,
             fontWeight: FontWeight.bold,
@@ -499,12 +547,16 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                     ),
                     const SizedBox(height: 10),
+
                     if (collections.isEmpty)
                       const Text('لا توجد عمليات جمع مسجلة'),
+
                     ...collections.map(
                       (item) => historyCard(item, false),
                     ),
+
                     const SizedBox(height: 20),
+
                     Text(
                       'الزيارات خارج التوزيع (${outsideVisits.length})',
                       style: const TextStyle(
@@ -514,8 +566,10 @@ class _HistoryPageState extends State<HistoryPage> {
                       ),
                     ),
                     const SizedBox(height: 10),
+
                     if (outsideVisits.isEmpty)
                       const Text('لا توجد زيارات خارج التوزيع'),
+
                     ...outsideVisits.map(
                       (item) => historyCard(item, true),
                     ),
