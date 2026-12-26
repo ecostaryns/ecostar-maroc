@@ -73,8 +73,7 @@ class HomePage extends StatelessWidget {
         break;
 
       case 'التقارير والإحصائيات':
-        page = const RapportPage();
-        break;
+        page = RapportPage();
 
       case 'الإعدادات':
         page = const SettingsPage();
