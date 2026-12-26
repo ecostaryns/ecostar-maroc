@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 
 import 'clients_page.dart';
@@ -9,15 +8,17 @@ import 'reports_page.dart';
 import 'settings_page.dart';
 import 'about_page.dart';
 import 'database/database_helper.dart';
+import 'splash_screen.dart';
+
+const Color ecoGreen = Color(0xFF16733B);
+const Color ecoDarkGreen = Color(0xFF10552D);
+const Color ecoYellow = Color(0xFFF2C230);
+const Color ecoBackground = Color(0xFFF4F7F4);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const EcostarApp());
 }
-
-const Color ecoGreen = Color(0xFF16733B);
-const Color ecoYellow = Color(0xFFF2C230);
-const Color ecoBackground = Color(0xFFF4F7F4);
 
 class EcostarApp extends StatelessWidget {
   const EcostarApp({super.key});
@@ -29,6 +30,7 @@ class EcostarApp extends StatelessWidget {
       title: 'Ecostar Maroc',
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Roboto',
         colorScheme: ColorScheme.fromSeed(
           seedColor: ecoGreen,
           primary: ecoGreen,
@@ -39,11 +41,27 @@ class EcostarApp extends StatelessWidget {
           foregroundColor: Colors.white,
           centerTitle: true,
         ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 2,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
       ),
-      home: const HomePage(),
+      home: const Directionality(
+        textDirection: TextDirection.rtl,
+        child: SplashScreen(
+          nextPage: HomePage(),
+        ),
+      ),
     );
   }
 }
+
+// =====================================
+// الصفحة الرئيسية
+// =====================================
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -87,15 +105,29 @@ class HomePage extends StatelessWidget {
       case 'المزامنة مع Firebase':
         showDialog(
           context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('المزامنة مع Firebase'),
+          builder: (dialogContext) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: const Row(
+              children: [
+                Icon(Icons.cloud_sync, color: ecoGreen),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'المزامنة مع Firebase',
+                    style: TextStyle(fontSize: 17),
+                  ),
+                ),
+              ],
+            ),
             content: const Text(
               'المزامنة السحابية تحتاج إلى إكمال إعداد Firebase. '
               'بياناتك الحالية محفوظة محلياً على الهاتف.',
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('حسناً'),
               ),
             ],
@@ -117,177 +149,87 @@ class HomePage extends StatelessWidget {
     final menuItems = [
       MenuItemData(
         'الزبائن والمحلات',
-        Icons.storefront,
+        Icons.storefront_rounded,
         ecoYellow,
       ),
       MenuItemData(
         'تسجيل عملية جمع',
-        Icons.add_circle_outline,
+        Icons.local_shipping_rounded,
         ecoGreen,
       ),
       MenuItemData(
         'الزيارات خارج التوزيع',
-        Icons.event_available,
+        Icons.event_available_rounded,
         ecoGreen,
       ),
       MenuItemData(
         'نقط الزيارة',
-        Icons.location_on_outlined,
+        Icons.location_on_rounded,
         ecoYellow,
       ),
       MenuItemData(
         'التقارير والإحصائيات',
-        Icons.bar_chart,
+        Icons.bar_chart_rounded,
         ecoYellow,
       ),
       MenuItemData(
         'سجل العمليات',
-        Icons.history,
+        Icons.history_rounded,
         ecoGreen,
       ),
       MenuItemData(
         'الإعدادات',
-        Icons.settings,
+        Icons.settings_rounded,
         ecoYellow,
       ),
       MenuItemData(
         'المزامنة مع Firebase',
-        Icons.cloud_sync,
-        ecoGreen,
-      ),
-      MenuItemData(
-        'حول التطبيق',
-        Icons.info_outline,
+        Icons.cloud_sync_rounded,
         ecoGreen,
       ),
     ];
 
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text(
-            'ECOSTAR MAROC',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1,
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: _buildHeader(context),
             ),
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'المزامنة',
-              onPressed: () {
-                openPage(context, 'المزامنة مع Firebase');
-              },
-              icon: const Icon(Icons.cloud_sync),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                // صورة تصميم الصفحة الرئيسية
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.06),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
+
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 12),
+              sliver: SliverToBoxAdapter(
+                child: Row(
+                  children: [
+                    Container(
+                      width: 5,
+                      height: 25,
+                      decoration: BoxDecoration(
+                        color: ecoYellow,
+                        borderRadius: BorderRadius.circular(5),
                       ),
-                    ],
-                  ),
-                  child: Image.asset(
-                    'assets/images/ecostar_home_design.png',
-                    width: double.infinity,
-                    height: 220,
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stackTrace) {
-                      return const SizedBox(
-                        height: 180,
-                        child: Center(
-                          child: Icon(
-                            Icons.eco,
-                            size: 75,
-                            color: ecoGreen,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // رسالة الترحيب
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 14,
-                    horizontal: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: ecoGreen,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Column(
-                    children: [
-                      Text(
-                        'مرحباً بك في تطبيق Ecostar Maroc',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 5),
-                      Text(
-                        'نظام تدبير ومتابعة جمع الزيوت المستعملة',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                const Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    'القائمة الرئيسية',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: ecoGreen,
                     ),
-                  ),
+                    const SizedBox(width: 9),
+                    const Text(
+                      'القائمة الرئيسية',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                        color: ecoDarkGreen,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
+            ),
 
-                const SizedBox(height: 12),
-
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: menuItems.length,
-                  gridDelegate:
-                      const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 1.15,
-                  ),
-                  itemBuilder: (context, index) {
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              sliver: SliverGrid(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
                     final item = menuItems[index];
 
                     return MenuCard(
@@ -297,56 +239,272 @@ class HomePage extends StatelessWidget {
                       onTap: () => openPage(context, item.title),
                     );
                   },
+                  childCount: menuItems.length,
                 ),
-
-                const SizedBox(height: 18),
-
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(15),
-                  decoration: BoxDecoration(
-                    color: ecoGreen,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.eco,
-                        color: ecoYellow,
-                        size: 30,
-                      ),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'حماية البيئة وتثمين النفايات من أجل تنمية مستدامة',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                gridDelegate:
+                    const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 1.22,
                 ),
+              ),
+            ),
 
-                const SizedBox(height: 15),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                child: _buildAboutButton(context),
+              ),
+            ),
 
-                const Text(
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 30),
+                child: _buildFooter(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // =====================================
+  // رأس الصفحة
+  // =====================================
+
+  Widget _buildHeader(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 27),
+      decoration: const BoxDecoration(
+        color: ecoGreen,
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(30),
+        ),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.eco_rounded,
+                color: ecoYellow,
+                size: 29,
+              ),
+              const SizedBox(width: 9),
+              const Expanded(
+                child: Text(
                   'ECOSTAR MAROC',
                   style: TextStyle(
-                    color: ecoGreen,
+                    color: Colors.white,
+                    fontSize: 19,
                     fontWeight: FontWeight.bold,
-                    letterSpacing: 1.5,
+                    letterSpacing: 1.3,
                   ),
                 ),
-              ],
+              ),
+              IconButton(
+                tooltip: 'المزامنة',
+                onPressed: () {
+                  openPage(context, 'المزامنة مع Firebase');
+                },
+                icon: const Icon(
+                  Icons.cloud_sync_rounded,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 18),
+
+          Row(
+            children: [
+              Container(
+                width: 78,
+                height: 78,
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(21),
+                ),
+                child: Image.asset(
+                  'assets/images/logo.png',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) {
+                    return const Icon(
+                      Icons.eco,
+                      color: ecoGreen,
+                      size: 48,
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(width: 15),
+
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'مرحباً بك في تطبيقنا',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    SizedBox(height: 7),
+                    Text(
+                      'نظام تدبير ومتابعة جمع الزيوت المستعملة',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                    SizedBox(height: 11),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.verified_rounded,
+                          color: ecoYellow,
+                          size: 16,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'حماية البيئة وتثمين النفايات',
+                          style: TextStyle(
+                            color: ecoYellow,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =====================================
+  // زر حول التطبيق
+  // =====================================
+
+  Widget _buildAboutButton(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(17),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(17),
+        onTap: () => openPage(context, 'حول التطبيق'),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            vertical: 15,
+            horizontal: 17,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(
+              color: ecoGreen.withOpacity(0.12),
             ),
+          ),
+          child: const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.info_outline_rounded,
+                color: ecoGreen,
+              ),
+              SizedBox(width: 10),
+              Text(
+                'حول التطبيق',
+                style: TextStyle(
+                  color: ecoGreen,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              SizedBox(width: 8),
+              Icon(
+                Icons.arrow_back_ios_new,
+                color: ecoGreen,
+                size: 14,
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+
+  // =====================================
+  // أسفل الصفحة
+  // =====================================
+
+  Widget _buildFooter() {
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(17),
+          decoration: BoxDecoration(
+            color: ecoDarkGreen,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: const Row(
+            children: [
+              Icon(
+                Icons.nature_rounded,
+                color: ecoYellow,
+                size: 34,
+              ),
+              SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'معاً من أجل بيئة نظيفة ومستقبل مستدام',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 17),
+        const Text(
+          'ECOSTAR MAROC',
+          style: TextStyle(
+            color: ecoGreen,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 2,
+          ),
+        ),
+        const SizedBox(height: 5),
+        const Text(
+          'إدارة جمع وتثمين الزيوت المستعملة',
+          style: TextStyle(
+            color: Colors.black54,
+            fontSize: 11,
+          ),
+        ),
+      ],
+    );
+  }
 }
+
+// =====================================
+// بيانات القائمة
+// =====================================
 
 class MenuItemData {
   final String title;
@@ -355,6 +513,10 @@ class MenuItemData {
 
   MenuItemData(this.title, this.icon, this.color);
 }
+
+// =====================================
+// بطاقة القائمة
+// =====================================
 
 class MenuCard extends StatelessWidget {
   final String title;
@@ -372,35 +534,50 @@ class MenuCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 2,
+    return Material(
       color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-      ),
+      borderRadius: BorderRadius.circular(20),
+      elevation: 2,
+      shadowColor: ecoGreen.withOpacity(0.10),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 8,
+            vertical: 12,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: ecoGreen.withOpacity(0.07),
+            ),
+          ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              CircleAvatar(
-                radius: 27,
-                backgroundColor: color.withOpacity(0.13),
+              Container(
+                width: 57,
+                height: 57,
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(18),
+                ),
                 child: Icon(
                   icon,
-                  size: 30,
                   color: color,
+                  size: 30,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 11),
               Text(
                 title,
                 textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: 14,
+                  color: Color(0xFF26372C),
+                  fontSize: 13,
                   fontWeight: FontWeight.bold,
                 ),
               ),
