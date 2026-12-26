@@ -2,6 +2,7 @@
 name: ecostar_maroc
 description: Application de gestion des collectes Ecostar Maroc
 publish_to: 'none'
+
 version: 1.0.0+1
 
 environment:
@@ -15,29 +16,17 @@ dependencies:
     sdk: flutter
 
   cupertino_icons: ^1.0.8
-
-  # Base de données locale
-  sqflite: ^2.4.2
-  path: ^1.9.1
-  path_provider: ^2.1.5
-
-  # Firebase
-  firebase_core: ^4.2.1
-  cloud_firestore: ^6.1.0
-
-  # Images
-  image_picker: ^1.2.1
-
-  # Traductions et dates
-  intl: ^0.20.2
+  sqflite: ^2.3.3
+  path: ^1.9.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  flutter_lints: ^3.0.0
+
 flutter:
   uses-material-design: true
-  generate: true
 
   assets:
     - assets/images/logo.png
