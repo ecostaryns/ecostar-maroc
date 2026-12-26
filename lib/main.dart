@@ -74,6 +74,7 @@ class HomePage extends StatelessWidget {
 
       case 'التقارير والإحصائيات':
         page = RapportPage();
+        break;
 
       case 'الإعدادات':
         page = const SettingsPage();
@@ -114,15 +115,51 @@ class HomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final menuItems = [
-      MenuItemData('تسجيل عملية جمع', Icons.add_circle_outline, ecoGreen),
-      MenuItemData('الزبائن والمحلات', Icons.storefront, ecoYellow),
-      MenuItemData('نقط الزيارة', Icons.location_on_outlined, ecoYellow),
-      MenuItemData('الزيارات خارج التوزيع', Icons.event_available, ecoGreen),
-      MenuItemData('سجل العمليات', Icons.history, ecoGreen),
-      MenuItemData('التقارير والإحصائيات', Icons.bar_chart, ecoYellow),
-      MenuItemData('المزامنة مع Firebase', Icons.cloud_sync, ecoGreen),
-      MenuItemData('الإعدادات', Icons.settings, ecoYellow),
-      MenuItemData('حول التطبيق', Icons.info_outline, ecoGreen),
+      MenuItemData(
+        'تسجيل عملية جمع',
+        Icons.add_circle_outline,
+        ecoGreen,
+      ),
+      MenuItemData(
+        'الزبائن والمحلات',
+        Icons.storefront,
+        ecoYellow,
+      ),
+      MenuItemData(
+        'نقط الزيارة',
+        Icons.location_on_outlined,
+        ecoYellow,
+      ),
+      MenuItemData(
+        'الزيارات خارج التوزيع',
+        Icons.event_available,
+        ecoGreen,
+      ),
+      MenuItemData(
+        'سجل العمليات',
+        Icons.history,
+        ecoGreen,
+      ),
+      MenuItemData(
+        'التقارير والإحصائيات',
+        Icons.bar_chart,
+        ecoYellow,
+      ),
+      MenuItemData(
+        'المزامنة مع Firebase',
+        Icons.cloud_sync,
+        ecoGreen,
+      ),
+      MenuItemData(
+        'الإعدادات',
+        Icons.settings,
+        ecoYellow,
+      ),
+      MenuItemData(
+        'حول التطبيق',
+        Icons.info_outline,
+        ecoGreen,
+      ),
     ];
 
     return Directionality(
@@ -194,7 +231,9 @@ class HomePage extends StatelessWidget {
                     ],
                   ),
                 ),
+
                 const SizedBox(height: 22),
+
                 const Align(
                   alignment: Alignment.centerRight,
                   child: Text(
@@ -206,7 +245,9 @@ class HomePage extends StatelessWidget {
                     ),
                   ),
                 ),
+
                 const SizedBox(height: 14),
+
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -220,6 +261,7 @@ class HomePage extends StatelessWidget {
                   ),
                   itemBuilder: (context, index) {
                     final item = menuItems[index];
+
                     return MenuCard(
                       title: item.title,
                       icon: item.icon,
@@ -228,7 +270,9 @@ class HomePage extends StatelessWidget {
                     );
                   },
                 ),
+
                 const SizedBox(height: 18),
+
                 Container(
                   padding: const EdgeInsets.all(15),
                   decoration: BoxDecoration(
@@ -237,7 +281,11 @@ class HomePage extends StatelessWidget {
                   ),
                   child: const Row(
                     children: [
-                      Icon(Icons.eco, color: ecoYellow, size: 30),
+                      Icon(
+                        Icons.eco,
+                        color: ecoYellow,
+                        size: 30,
+                      ),
                       SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -330,6 +378,7 @@ class HistoryPage extends StatefulWidget {
 class _HistoryPageState extends State<HistoryPage> {
   List<Map<String, dynamic>> collections = [];
   List<Map<String, dynamic>> outsideVisits = [];
+
   bool isLoading = true;
 
   @override
@@ -339,7 +388,9 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<void> loadHistory() async {
-    setState(() => isLoading = true);
+    if (mounted) {
+      setState(() => isLoading = true);
+    }
 
     try {
       final results = await Future.wait([
@@ -356,16 +407,24 @@ class _HistoryPageState extends State<HistoryPage> {
       });
     } catch (e) {
       if (!mounted) return;
+
       setState(() => isLoading = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('تعذر تحميل السجل: $e')),
+        SnackBar(
+          content: Text('تعذر تحميل السجل: $e'),
+        ),
       );
     }
   }
 
-  Widget historyCard(Map<String, dynamic> item, bool isOutside) {
-    final name = item['client_name']?.toString() ?? 'غير محدد';
+  Widget historyCard(
+    Map<String, dynamic> item,
+    bool isOutside,
+  ) {
+    final name =
+        item['client_name']?.toString() ?? 'غير محدد';
+
     final quantity = item['quantity'] ?? 0;
     final date = item['date']?.toString() ?? '';
     final bon = item['bon_number']?.toString() ?? '';
@@ -376,16 +435,20 @@ class _HistoryPageState extends State<HistoryPage> {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: isOutside
-              ? ecoYellow.withValues(alpha: 0.2)
-              : ecoGreen.withValues(alpha: 0.15),
+              ? ecoYellow.withOpacity(0.2)
+              : ecoGreen.withOpacity(0.15),
           child: Icon(
-            isOutside ? Icons.event_available : Icons.local_shipping,
+            isOutside
+                ? Icons.event_available
+                : Icons.local_shipping,
             color: ecoGreen,
           ),
         ),
         title: Text(
           name,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         subtitle: Text(
           '${isOutside ? 'زيارة خارج التوزيع' : 'عملية جمع'}\n'
@@ -419,7 +482,9 @@ class _HistoryPageState extends State<HistoryPage> {
           ],
         ),
         body: isLoading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(
+                child: CircularProgressIndicator(),
+              )
             : RefreshIndicator(
                 onRefresh: loadHistory,
                 child: ListView(
