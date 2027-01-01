@@ -33,3 +33,11 @@ flutter:
 
   assets:
     - assets/images/logo.png
+
+flutter:
+  generate: true
+  uses-material-design: true
+
+  assets:
+    - assets/images/logo.png
+    - assets/images/ecostar_home_design.png
