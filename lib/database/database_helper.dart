@@ -6,7 +6,7 @@ import 'package:path/path.dart';
 
 // =========================================
 // Database Helper - Ecostar Maroc
-// Version 9 - Firebase Sync Ready
+// Version 10 - Security & Permissions
 // =========================================
 
 class DatabaseHelper {
@@ -37,7 +37,7 @@ class DatabaseHelper {
 
     return openDatabase(
       path,
-      version: 9,
+      version: 10,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -54,6 +54,7 @@ class DatabaseHelper {
     await _createCoreTables(db);
     await _createVisitPointsTable(db);
     await _createOutsideVisitsTable(db);
+    await _createSecurityTables(db);
     await _createIndexes(db);
   }
 
@@ -94,7 +95,7 @@ class DatabaseHelper {
   }
 
   // =========================================
-  // نقاط الزيارة الموزعة
+  // نقاط الزيارة
   // =========================================
 
   Future<void> _createVisitPointsTable(Database db) async {
@@ -114,6 +115,7 @@ class DatabaseHelper {
 
   // =========================================
   // الزيارات خارج التوزيع
+  // الاحتفاظ بالجدول القديم حالياً
   // =========================================
 
   Future<void> _createOutsideVisitsTable(Database db) async {
@@ -136,6 +138,49 @@ class DatabaseHelper {
           REFERENCES clients(id)
           ON DELETE SET NULL
       )
+    ''');
+  }
+
+  // =========================================
+  // جداول الأمن والصلاحيات
+  // =========================================
+
+  Future<void> _createSecurityTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        username TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        role TEXT NOT NULL
+          CHECK(role IN ('directeur', 'responsable')),
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS user_permissions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        permission TEXT NOT NULL,
+        allowed INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(user_id, permission),
+        FOREIGN KEY(user_id)
+          REFERENCES users(id)
+          ON DELETE CASCADE
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_users_username
+      ON users(username)
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_permissions_user
+      ON user_permissions(user_id)
     ''');
   }
 
@@ -165,7 +210,7 @@ class DatabaseHelper {
   }
 
   // =========================================
-  // ترقية قاعدة البيانات إلى الإصدار 9
+  // ترقية قاعدة البيانات إلى الإصدار 10
   // =========================================
 
   Future<void> _upgradeDB(
@@ -183,7 +228,9 @@ class DatabaseHelper {
     await _ensureColumn(db, 'clients', 'firebase_id', 'TEXT');
     await _ensureColumn(db, 'clients', 'updated_at', 'TEXT');
     await _ensureColumn(
-      db, 'clients', 'synced',
+      db,
+      'clients',
+      'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
@@ -194,7 +241,9 @@ class DatabaseHelper {
     await _ensureColumn(db, 'collections', 'firebase_id', 'TEXT');
     await _ensureColumn(db, 'collections', 'updated_at', 'TEXT');
     await _ensureColumn(
-      db, 'collections', 'synced',
+      db,
+      'collections',
+      'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
@@ -202,24 +251,32 @@ class DatabaseHelper {
     await _ensureColumn(db, 'visit_points', 'city', 'TEXT');
     await _ensureColumn(db, 'visit_points', 'address', 'TEXT');
     await _ensureColumn(
-      db, 'visit_points', 'sort_order',
+      db,
+      'visit_points',
+      'sort_order',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
-    // الزيارات خارج التوزيع
+    // الزيارات القديمة
     await _ensureColumn(db, 'outside_visits', 'client_id', 'INTEGER');
     await _ensureColumn(
-      db, 'outside_visits', 'client_name',
+      db,
+      'outside_visits',
+      'client_name',
       "TEXT NOT NULL DEFAULT ''",
     );
     await _ensureColumn(db, 'outside_visits', 'city', 'TEXT');
     await _ensureColumn(db, 'outside_visits', 'address', 'TEXT');
     await _ensureColumn(
-      db, 'outside_visits', 'date',
+      db,
+      'outside_visits',
+      'date',
       "TEXT NOT NULL DEFAULT ''",
     );
     await _ensureColumn(
-      db, 'outside_visits', 'quantity',
+      db,
+      'outside_visits',
+      'quantity',
       'REAL NOT NULL DEFAULT 0',
     );
     await _ensureColumn(db, 'outside_visits', 'bon_number', 'TEXT');
@@ -228,9 +285,14 @@ class DatabaseHelper {
     await _ensureColumn(db, 'outside_visits', 'firebase_id', 'TEXT');
     await _ensureColumn(db, 'outside_visits', 'updated_at', 'TEXT');
     await _ensureColumn(
-      db, 'outside_visits', 'synced',
+      db,
+      'outside_visits',
+      'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
+
+    // جداول الأمن والصلاحيات
+    await _createSecurityTables(db);
 
     await _createIndexes(db);
   }
@@ -289,6 +351,243 @@ class DatabaseHelper {
       CREATE INDEX IF NOT EXISTS idx_outside_visits_client
       ON outside_visits(client_id)
     ''');
+  }
+
+  // =========================================
+  // المستخدمون
+  // =========================================
+
+  Future<int> addUser({
+    required String username,
+    required String passwordHash,
+    required String passwordSalt,
+    required String role,
+  }) async {
+    if (role != 'directeur' && role != 'responsable') {
+      throw ArgumentError('نوع المستخدم غير صحيح');
+    }
+
+    final db = await database;
+
+    return db.insert('users', {
+      'username': username.trim(),
+      'password_hash': passwordHash,
+      'password_salt': passwordSalt,
+      'role': role,
+      'is_active': 1,
+      'created_at': _now,
+      'updated_at': _now,
+    });
+  }
+
+  Future<Map<String, dynamic>?> getUserByUsername(
+    String username,
+  ) async {
+    final db = await database;
+
+    final result = await db.query(
+      'users',
+      where: 'username = ?',
+      whereArgs: [username.trim()],
+      limit: 1,
+    );
+
+    return result.isEmpty ? null : result.first;
+  }
+
+  Future<Map<String, dynamic>?> getUserById(int id) async {
+    final db = await database;
+
+    final result = await db.query(
+      'users',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    return result.isEmpty ? null : result.first;
+  }
+
+  Future<List<Map<String, dynamic>>> getUsers() async {
+    final db = await database;
+
+    return db.query(
+      'users',
+      orderBy: 'created_at DESC',
+    );
+  }
+
+  Future<int> updateUserPassword({
+    required int userId,
+    required String passwordHash,
+    required String passwordSalt,
+  }) async {
+    final db = await database;
+
+    return db.update(
+      'users',
+      {
+        'password_hash': passwordHash,
+        'password_salt': passwordSalt,
+        'updated_at': _now,
+      },
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  Future<int> setUserActive(
+    int userId,
+    bool active,
+  ) async {
+    final db = await database;
+
+    return db.update(
+      'users',
+      {
+        'is_active': active ? 1 : 0,
+        'updated_at': _now,
+      },
+      where: 'id = ?',
+      whereArgs: [userId],
+    );
+  }
+
+  Future<int> deleteUser(int userId) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      final user = await txn.query(
+        'users',
+        columns: ['role'],
+        where: 'id = ?',
+        whereArgs: [userId],
+        limit: 1,
+      );
+
+      if (user.isEmpty) return 0;
+
+      if (user.first['role'] == 'directeur') {
+        throw StateError(
+          'لا يمكن حذف حساب المدير الرئيسي',
+        );
+      }
+
+      return txn.delete(
+        'users',
+        where: 'id = ?',
+        whereArgs: [userId],
+      );
+    });
+  }
+
+  // =========================================
+  // صلاحيات المستخدمين
+  // =========================================
+
+  Future<List<Map<String, dynamic>>> getUserPermissions(
+    int userId,
+  ) async {
+    final db = await database;
+
+    return db.query(
+      'user_permissions',
+      where: 'user_id = ?',
+      whereArgs: [userId],
+      orderBy: 'permission ASC',
+    );
+  }
+
+  Future<bool> hasPermission(
+    int userId,
+    String permission,
+  ) async {
+    final db = await database;
+
+    final user = await getUserById(userId);
+
+    if (user == null || user['is_active'] != 1) {
+      return false;
+    }
+
+    // المدير الرئيسي لا يخضع لصلاحيات المسؤول.
+    if (user['role'] == 'directeur') {
+      return true;
+    }
+
+    final result = await db.query(
+      'user_permissions',
+      columns: ['allowed'],
+      where: 'user_id = ? AND permission = ?',
+      whereArgs: [userId, permission],
+      limit: 1,
+    );
+
+    return result.isNotEmpty &&
+        result.first['allowed'] == 1;
+  }
+
+  Future<void> setUserPermission({
+    required int userId,
+    required String permission,
+    required bool allowed,
+  }) async {
+    final db = await database;
+
+    final user = await getUserById(userId);
+
+    if (user == null) {
+      throw StateError('المستخدم غير موجود');
+    }
+
+    if (user['role'] == 'directeur') {
+      throw StateError(
+        'لا يمكن تعديل صلاحيات المدير الرئيسي',
+      );
+    }
+
+    await db.insert(
+      'user_permissions',
+      {
+        'user_id': userId,
+        'permission': permission,
+        'allowed': allowed ? 1 : 0,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> setUserPermissions({
+    required int userId,
+    required Map<String, bool> permissions,
+  }) async {
+    final db = await database;
+
+    final user = await getUserById(userId);
+
+    if (user == null) {
+      throw StateError('المستخدم غير موجود');
+    }
+
+    if (user['role'] == 'directeur') {
+      throw StateError(
+        'لا يمكن تعديل صلاحيات المدير الرئيسي',
+      );
+    }
+
+    await db.transaction((txn) async {
+      for (final entry in permissions.entries) {
+        await txn.insert(
+          'user_permissions',
+          {
+            'user_id': userId,
+            'permission': entry.key,
+            'allowed': entry.value ? 1 : 0,
+          },
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
   }
 
   // =========================================
@@ -574,10 +873,6 @@ class DatabaseHelper {
     );
   }
 
-  // =========================================
-  // حذف عملية الجمع وصورتها
-  // =========================================
-
   Future<int> deleteCollection(int id) async {
     final db = await database;
 
@@ -609,7 +904,7 @@ class DatabaseHelper {
   }
 
   // =========================================
-  // الزيارات خارج التوزيع
+  // الزيارات خارج التوزيع - مؤقتاً
   // =========================================
 
   Future<int> addOutsideVisit(
@@ -671,10 +966,6 @@ class DatabaseHelper {
     );
   }
 
-  // =========================================
-  // حذف الصور
-  // =========================================
-
   Future<void> _deleteImageFile(String? imagePath) async {
     if (imagePath == null || imagePath.isEmpty) {
       return;
@@ -690,10 +981,6 @@ class DatabaseHelper {
       // لا نلغي حذف السجل بسبب خطأ حذف الصورة.
     }
   }
-
-  // =========================================
-  // حذف الزيارة وصورتها
-  // =========================================
 
   Future<int> deleteOutsideVisit(int id) async {
     final db = await database;
