@@ -99,6 +99,7 @@ class _AuthGateState extends State<AuthGate> {
     _restoreSession();
   }
 
+  // تحميل صلاحيات المستخدم
   Future<Set<String>> _loadPermissions(
     Map<String, dynamic> user,
   ) async {
@@ -120,11 +121,17 @@ class _AuthGateState extends State<AuthGate> {
     return result;
   }
 
+  // استعادة الجلسة السابقة
   Future<void> _restoreSession() async {
     try {
       final user = await AuthService.instance.getCurrentUser();
 
       if (user != null) {
+        // ربط المستخدم الحالي بقاعدة البيانات
+        await DatabaseHelper.instance.setCurrentUser(
+          user['id'] as int,
+        );
+
         final permissions = await _loadPermissions(user);
 
         if (!mounted) return;
@@ -135,6 +142,9 @@ class _AuthGateState extends State<AuthGate> {
           _loading = false;
         });
       } else {
+        // لا توجد جلسة مستخدم
+        await DatabaseHelper.instance.setCurrentUser(null);
+
         if (!mounted) return;
 
         setState(() {
@@ -144,6 +154,8 @@ class _AuthGateState extends State<AuthGate> {
         });
       }
     } catch (e) {
+      await DatabaseHelper.instance.setCurrentUser(null);
+
       if (!mounted) return;
 
       setState(() {
@@ -154,14 +166,22 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
+  // تنفيذ الدخول وربط الجلسة
   Future<void> _onAuthenticated(
     Map<String, dynamic> user,
   ) async {
+    if (!mounted) return;
+
     setState(() {
       _loading = true;
     });
 
     try {
+      // تسجيل رقم المستخدم الحالي في قاعدة البيانات
+      await DatabaseHelper.instance.setCurrentUser(
+        user['id'] as int,
+      );
+
       final permissions = await _loadPermissions(user);
 
       if (!mounted) return;
@@ -172,6 +192,8 @@ class _AuthGateState extends State<AuthGate> {
         _loading = false;
       });
     } catch (e) {
+      await DatabaseHelper.instance.setCurrentUser(null);
+
       if (!mounted) return;
 
       setState(() {
@@ -182,8 +204,11 @@ class _AuthGateState extends State<AuthGate> {
     }
   }
 
+  // تسجيل الخروج ومسح الجلسة
   Future<void> _logout() async {
     await AuthService.instance.logout();
+
+    await DatabaseHelper.instance.setCurrentUser(null);
 
     if (!mounted) return;
 
