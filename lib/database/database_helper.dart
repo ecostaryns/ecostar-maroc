@@ -18,6 +18,55 @@ class DatabaseHelper {
 
   String get _now => DateTime.now().toUtc().toIso8601String();
 
+  int? _currentUserId;
+
+  // =========================================
+  // المستخدم الحالي والأمان
+  // =========================================
+
+  Future<void> setCurrentUser(int? userId) async {
+    _currentUserId = userId;
+  }
+
+  Future<bool> hasAnyUsers() async {
+    final db = await database;
+    final result = await db.rawQuery(
+      'SELECT COUNT(*) AS total FROM users',
+    );
+
+    return (result.first['total'] as int) > 0;
+  }
+
+  Future<void> _requireDirector() async {
+    final userId = _currentUserId;
+
+    if (userId == null) {
+      throw StateError('يجب تسجيل الدخول أولاً');
+    }
+
+    final user = await getUserById(userId);
+
+    if (user == null ||
+        user['role'] != 'directeur' ||
+        user['is_active'] != 1) {
+      throw StateError('هذه العملية متاحة للمدير فقط');
+    }
+  }
+
+  Future<void> _requirePermission(String permission) async {
+    final userId = _currentUserId;
+
+    if (userId == null) {
+      throw StateError('يجب تسجيل الدخول أولاً');
+    }
+
+    final allowed = await hasPermission(userId, permission);
+
+    if (!allowed) {
+      throw StateError('ليست لديك صلاحية تنفيذ هذه العملية');
+    }
+  }
+
   // =========================================
   // قاعدة البيانات
   // =========================================
@@ -115,7 +164,6 @@ class DatabaseHelper {
 
   // =========================================
   // الزيارات خارج التوزيع
-  // الاحتفاظ بالجدول القديم حالياً
   // =========================================
 
   Future<void> _createOutsideVisitsTable(Database db) async {
@@ -222,61 +270,45 @@ class DatabaseHelper {
     await _createVisitPointsTable(db);
     await _createOutsideVisitsTable(db);
 
-    // الزبائن
     await _ensureColumn(db, 'clients', 'address', 'TEXT');
     await _ensureColumn(db, 'clients', 'phone', 'TEXT');
     await _ensureColumn(db, 'clients', 'firebase_id', 'TEXT');
     await _ensureColumn(db, 'clients', 'updated_at', 'TEXT');
     await _ensureColumn(
-      db,
-      'clients',
-      'synced',
+      db, 'clients', 'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
-    // عمليات الجمع
     await _ensureColumn(db, 'collections', 'notes', 'TEXT');
     await _ensureColumn(db, 'collections', 'bon_number', 'TEXT');
     await _ensureColumn(db, 'collections', 'image_path', 'TEXT');
     await _ensureColumn(db, 'collections', 'firebase_id', 'TEXT');
     await _ensureColumn(db, 'collections', 'updated_at', 'TEXT');
     await _ensureColumn(
-      db,
-      'collections',
-      'synced',
+      db, 'collections', 'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
-    // نقاط الزيارة
     await _ensureColumn(db, 'visit_points', 'city', 'TEXT');
     await _ensureColumn(db, 'visit_points', 'address', 'TEXT');
     await _ensureColumn(
-      db,
-      'visit_points',
-      'sort_order',
+      db, 'visit_points', 'sort_order',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
-    // الزيارات القديمة
     await _ensureColumn(db, 'outside_visits', 'client_id', 'INTEGER');
     await _ensureColumn(
-      db,
-      'outside_visits',
-      'client_name',
+      db, 'outside_visits', 'client_name',
       "TEXT NOT NULL DEFAULT ''",
     );
     await _ensureColumn(db, 'outside_visits', 'city', 'TEXT');
     await _ensureColumn(db, 'outside_visits', 'address', 'TEXT');
     await _ensureColumn(
-      db,
-      'outside_visits',
-      'date',
+      db, 'outside_visits', 'date',
       "TEXT NOT NULL DEFAULT ''",
     );
     await _ensureColumn(
-      db,
-      'outside_visits',
-      'quantity',
+      db, 'outside_visits', 'quantity',
       'REAL NOT NULL DEFAULT 0',
     );
     await _ensureColumn(db, 'outside_visits', 'bon_number', 'TEXT');
@@ -285,15 +317,11 @@ class DatabaseHelper {
     await _ensureColumn(db, 'outside_visits', 'firebase_id', 'TEXT');
     await _ensureColumn(db, 'outside_visits', 'updated_at', 'TEXT');
     await _ensureColumn(
-      db,
-      'outside_visits',
-      'synced',
+      db, 'outside_visits', 'synced',
       'INTEGER NOT NULL DEFAULT 0',
     );
 
-    // جداول الأمن والصلاحيات
     await _createSecurityTables(db);
-
     await _createIndexes(db);
   }
 
@@ -369,14 +397,59 @@ class DatabaseHelper {
 
     final db = await database;
 
-    return db.insert('users', {
-      'username': username.trim(),
-      'password_hash': passwordHash,
-      'password_salt': passwordSalt,
-      'role': role,
-      'is_active': 1,
-      'created_at': _now,
-      'updated_at': _now,
+    return db.transaction((txn) async {
+      final countResult = await txn.rawQuery(
+        'SELECT COUNT(*) AS total FROM users',
+      );
+
+      final total = countResult.first['total'] as int;
+
+      // إنشاء المدير الأول فقط عند عدم وجود أي حساب.
+      if (total == 0) {
+        if (role != 'directeur') {
+          throw StateError(
+            'يجب إنشاء حساب المدير أولاً',
+          );
+        }
+      } else {
+        // بعد إنشاء أول حساب، لا يسمح إلا للمدير بإنشاء مسؤول.
+        if (role != 'responsable') {
+          throw StateError(
+            'لا يمكن إنشاء مدير ثانٍ',
+          );
+        }
+
+        final currentId = _currentUserId;
+
+        if (currentId == null) {
+          throw StateError('يجب تسجيل الدخول أولاً');
+        }
+
+        final currentUser = await txn.query(
+          'users',
+          where: 'id = ?',
+          whereArgs: [currentId],
+          limit: 1,
+        );
+
+        if (currentUser.isEmpty ||
+            currentUser.first['role'] != 'directeur' ||
+            currentUser.first['is_active'] != 1) {
+          throw StateError(
+            'إنشاء المستخدمين متاح للمدير فقط',
+          );
+        }
+      }
+
+      return txn.insert('users', {
+        'username': username.trim(),
+        'password_hash': passwordHash,
+        'password_salt': passwordSalt,
+        'role': role,
+        'is_active': 1,
+        'created_at': _now,
+        'updated_at': _now,
+      });
     });
   }
 
@@ -409,6 +482,8 @@ class DatabaseHelper {
   }
 
   Future<List<Map<String, dynamic>>> getUsers() async {
+    await _requireDirector();
+
     final db = await database;
 
     return db.query(
@@ -422,6 +497,8 @@ class DatabaseHelper {
     required String passwordHash,
     required String passwordSalt,
   }) async {
+    await _requireDirector();
+
     final db = await database;
 
     return db.update(
@@ -440,7 +517,24 @@ class DatabaseHelper {
     int userId,
     bool active,
   ) async {
+    await _requireDirector();
+
     final db = await database;
+    final user = await getUserById(userId);
+
+    if (user == null) return 0;
+
+    if (user['role'] == 'directeur' && !active) {
+      throw StateError(
+        'لا يمكن تعطيل حساب المدير الرئيسي',
+      );
+    }
+
+    if (_currentUserId == userId && !active) {
+      throw StateError(
+        'لا يمكن تعطيل حسابك أثناء استعماله',
+      );
+    }
 
     return db.update(
       'users',
@@ -454,6 +548,14 @@ class DatabaseHelper {
   }
 
   Future<int> deleteUser(int userId) async {
+    await _requireDirector();
+
+    if (_currentUserId == userId) {
+      throw StateError(
+        'لا يمكنك حذف الحساب الذي تستعمله حالياً',
+      );
+    }
+
     final db = await database;
 
     return db.transaction((txn) async {
@@ -488,6 +590,8 @@ class DatabaseHelper {
   Future<List<Map<String, dynamic>>> getUserPermissions(
     int userId,
   ) async {
+    await _requireDirector();
+
     final db = await database;
 
     return db.query(
@@ -503,14 +607,12 @@ class DatabaseHelper {
     String permission,
   ) async {
     final db = await database;
-
     final user = await getUserById(userId);
 
     if (user == null || user['is_active'] != 1) {
       return false;
     }
 
-    // المدير الرئيسي لا يخضع لصلاحيات المسؤول.
     if (user['role'] == 'directeur') {
       return true;
     }
@@ -532,8 +634,9 @@ class DatabaseHelper {
     required String permission,
     required bool allowed,
   }) async {
-    final db = await database;
+    await _requireDirector();
 
+    final db = await database;
     final user = await getUserById(userId);
 
     if (user == null) {
@@ -561,8 +664,9 @@ class DatabaseHelper {
     required int userId,
     required Map<String, bool> permissions,
   }) async {
-    final db = await database;
+    await _requireDirector();
 
+    final db = await database;
     final user = await getUserById(userId);
 
     if (user == null) {
@@ -595,6 +699,8 @@ class DatabaseHelper {
   // =========================================
 
   Future<int> addClient(Map<String, dynamic> client) async {
+    await _requirePermission('clients');
+
     final db = await database;
 
     final data = <String, dynamic>{
@@ -633,6 +739,8 @@ class DatabaseHelper {
     int id,
     Map<String, dynamic> client,
   ) async {
+    await _requirePermission('clients');
+
     final db = await database;
 
     final data = <String, dynamic>{
@@ -650,6 +758,8 @@ class DatabaseHelper {
   }
 
   Future<int> deleteClient(int id) async {
+    await _requirePermission('clients');
+
     final db = await database;
 
     return db.transaction((txn) async {
@@ -728,6 +838,8 @@ class DatabaseHelper {
   Future<int> addVisitPoint(
     Map<String, dynamic> point,
   ) async {
+    await _requirePermission('visit_points');
+
     final db = await database;
 
     return db.transaction((txn) async {
@@ -756,6 +868,8 @@ class DatabaseHelper {
     int id,
     Map<String, dynamic> point,
   ) async {
+    await _requirePermission('visit_points');
+
     final db = await database;
 
     return db.transaction((txn) async {
@@ -777,6 +891,8 @@ class DatabaseHelper {
   }
 
   Future<int> deleteVisitPoint(int id) async {
+    await _requirePermission('visit_points');
+
     final db = await database;
 
     return db.delete(
@@ -793,6 +909,8 @@ class DatabaseHelper {
   Future<int> addCollection(
     Map<String, dynamic> collection,
   ) async {
+    await _requirePermission('collections');
+
     final db = await database;
 
     final data = <String, dynamic>{
@@ -857,6 +975,8 @@ class DatabaseHelper {
     int id,
     Map<String, dynamic> collection,
   ) async {
+    await _requirePermission('collections');
+
     final db = await database;
 
     final data = <String, dynamic>{
@@ -874,6 +994,8 @@ class DatabaseHelper {
   }
 
   Future<int> deleteCollection(int id) async {
+    await _requirePermission('collections');
+
     final db = await database;
 
     return db.transaction((txn) async {
@@ -904,12 +1026,14 @@ class DatabaseHelper {
   }
 
   // =========================================
-  // الزيارات خارج التوزيع - مؤقتاً
+  // الزيارات خارج التوزيع
   // =========================================
 
   Future<int> addOutsideVisit(
     Map<String, dynamic> visit,
   ) async {
+    await _requirePermission('outside_visits');
+
     final db = await database;
 
     final data = <String, dynamic>{
@@ -950,6 +1074,8 @@ class DatabaseHelper {
     int id,
     Map<String, dynamic> visit,
   ) async {
+    await _requirePermission('outside_visits');
+
     final db = await database;
 
     final data = <String, dynamic>{
@@ -983,6 +1109,8 @@ class DatabaseHelper {
   }
 
   Future<int> deleteOutsideVisit(int id) async {
+    await _requirePermission('outside_visits');
+
     final db = await database;
 
     return db.transaction((txn) async {
@@ -1017,6 +1145,8 @@ class DatabaseHelper {
   // =========================================
 
   Future<List<Map<String, dynamic>>> getUnsyncedClients() async {
+    await _requirePermission('sync');
+
     final db = await database;
 
     return db.query(
@@ -1027,6 +1157,8 @@ class DatabaseHelper {
   }
 
   Future<List<Map<String, dynamic>>> getUnsyncedCollections() async {
+    await _requirePermission('sync');
+
     final db = await database;
 
     return db.query(
@@ -1037,6 +1169,8 @@ class DatabaseHelper {
   }
 
   Future<List<Map<String, dynamic>>> getUnsyncedOutsideVisits() async {
+    await _requirePermission('sync');
+
     final db = await database;
 
     return db.query(
@@ -1054,6 +1188,8 @@ class DatabaseHelper {
     int id,
     String firebaseId,
   ) async {
+    await _requirePermission('sync');
+
     final db = await database;
 
     return db.update(
@@ -1071,6 +1207,8 @@ class DatabaseHelper {
     int id,
     String firebaseId,
   ) async {
+    await _requirePermission('sync');
+
     final db = await database;
 
     return db.update(
@@ -1088,6 +1226,8 @@ class DatabaseHelper {
     int id,
     String firebaseId,
   ) async {
+    await _requirePermission('sync');
+
     final db = await database;
 
     return db.update(
