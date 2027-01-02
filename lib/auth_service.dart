@@ -41,7 +41,7 @@ class AuthService {
   }
 
   // =====================================
-  // تشفير كلمة المرور
+  // اشتقاق كلمة المرور
   // =====================================
 
   Future<String> _hashPassword(
@@ -57,31 +57,41 @@ class AuthService {
   }
 
   // =====================================
-  // هل يوجد مدير أو مستخدم؟
+  // مقارنة آمنة للهاش
   // =====================================
 
-  Future<bool> hasUsers() async {
-    final users = await _db.getUsers();
-    return users.isNotEmpty;
+  bool _constantTimeEquals(String first, String second) {
+    final a = utf8.encode(first);
+    final b = utf8.encode(second);
+
+    if (a.length != b.length) return false;
+
+    var difference = 0;
+
+    for (var i = 0; i < a.length; i++) {
+      difference |= a[i] ^ b[i];
+    }
+
+    return difference == 0;
   }
 
   // =====================================
-  // إنشاء المدير الأول
-  // لا يسمح بإنشاء مدير ثانٍ
+  // هل يوجد مستخدمون في قاعدة البيانات؟
+  // لا تتطلب تسجيل الدخول
+  // =====================================
+
+  Future<bool> hasUsers() async {
+    return _db.hasAnyUsers();
+  }
+
+  // =====================================
+  // إنشاء المدير الأول فقط
   // =====================================
 
   Future<int> createFirstDirector({
     required String username,
     required String password,
   }) async {
-    final users = await _db.getUsers();
-
-    if (users.isNotEmpty) {
-      throw StateError(
-        'تم إنشاء حساب المدير مسبقاً',
-      );
-    }
-
     final cleanUsername = username.trim();
 
     if (cleanUsername.length < 3) {
@@ -93,6 +103,13 @@ class AuthService {
     if (password.length < 10) {
       throw ArgumentError(
         'كلمة المرور يجب أن تتكون من 10 أحرف على الأقل',
+      );
+    }
+
+    // منع إنشاء مدير أول إذا كانت هناك حسابات مسبقاً
+    if (await _db.hasAnyUsers()) {
+      throw StateError(
+        'تم إنشاء حساب المدير مسبقاً',
       );
     }
 
@@ -119,8 +136,14 @@ class AuthService {
     required String username,
     required String password,
   }) async {
+    final cleanUsername = username.trim();
+
+    if (cleanUsername.isEmpty || password.isEmpty) {
+      return null;
+    }
+
     final user = await _db.getUserByUsername(
-      username.trim(),
+      cleanUsername,
     );
 
     if (user == null) {
@@ -133,23 +156,32 @@ class AuthService {
       );
     }
 
-    final salt = user['password_salt'] as String;
+    final salt = user['password_salt']?.toString();
+    final savedHash = user['password_hash']?.toString();
 
-    final savedHash = user['password_hash'] as String;
+    if (salt == null || savedHash == null) {
+      return null;
+    }
 
     final enteredHash = await _hashPassword(
       password,
       salt,
     );
 
-    if (savedHash != enteredHash) {
+    if (!_constantTimeEquals(savedHash, enteredHash)) {
       return null;
     }
 
+    final userId = user['id'] as int;
+
+    // حفظ الجلسة الآمنة
     await _storage.write(
       key: _sessionKey,
-      value: user['id'].toString(),
+      value: userId.toString(),
     );
+
+    // ربط المستخدم الحالي بقاعدة البيانات
+    await _db.setCurrentUser(userId);
 
     return user;
   }
@@ -163,7 +195,10 @@ class AuthService {
       key: _sessionKey,
     );
 
-    if (id == null) return null;
+    if (id == null) {
+      await _db.setCurrentUser(null);
+      return null;
+    }
 
     final userId = int.tryParse(id);
 
@@ -179,17 +214,26 @@ class AuthService {
       return null;
     }
 
+    // استعادة الجلسة داخل قاعدة البيانات
+    await _db.setCurrentUser(userId);
+
     return user;
   }
 
   // =====================================
-  // التحقق من الصلاحيات
+  // التحقق من صلاحيات المستخدم
   // =====================================
 
   Future<bool> hasPermission(String permission) async {
     final user = await getCurrentUser();
 
-    if (user == null) return false;
+    if (user == null) {
+      return false;
+    }
+
+    if (user['role'] == 'directeur') {
+      return true;
+    }
 
     final userId = user['id'] as int;
 
@@ -200,10 +244,16 @@ class AuthService {
   }
 
   // =====================================
-  // تسجيل الخروج
+  // تسجيل الخروج ومسح الجلسة
   // =====================================
 
   Future<void> logout() async {
-    await _storage.delete(key: _sessionKey);
+    try {
+      await _storage.delete(
+        key: _sessionKey,
+      );
+    } finally {
+      await _db.setCurrentUser(null);
+    }
   }
 }
