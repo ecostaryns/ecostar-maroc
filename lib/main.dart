@@ -11,9 +11,36 @@ import 'settings_page.dart';
 import 'about_page.dart';
 import 'database/database_helper.dart';
 import 'splash_screen.dart';
+import 'auth_service.dart';
+import 'login_page.dart';
 
 const Color ecoGreen = Color(0xFF07852E);
 const Color ecoDarkGreen = Color(0xFF075C2C);
+
+// مفاتيح صلاحيات أقسام التطبيق
+class AppPermissions {
+  static const String collections = 'collections';
+  static const String clients = 'clients';
+  static const String visitPoints = 'visit_points';
+  static const String outsideVisits = 'outside_visits';
+  static const String history = 'history';
+  static const String reports = 'reports';
+  static const String sync = 'sync';
+  static const String settings = 'settings';
+  static const String about = 'about';
+
+  static const List<String> all = [
+    collections,
+    clients,
+    visitPoints,
+    outsideVisits,
+    history,
+    reports,
+    sync,
+    settings,
+    about,
+  ];
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,16 +69,223 @@ class EcostarApp extends StatelessWidget {
       ),
       home: const Directionality(
         textDirection: TextDirection.rtl,
-        child: SplashScreen(nextPage: HomePage()),
+        child: SplashScreen(
+          nextPage: AuthGate(),
+        ),
       ),
     );
   }
 }
 
+// =====================================
+// التحقق من تسجيل الدخول والصلاحيات
+// =====================================
+
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
+
+  @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool _loading = true;
+  Map<String, dynamic>? _currentUser;
+  Set<String> _permissions = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<Set<String>> _loadPermissions(
+    Map<String, dynamic> user,
+  ) async {
+    if (user['role'] == 'directeur') {
+      return AppPermissions.all.toSet();
+    }
+
+    final result = <String>{};
+
+    for (final permission in AppPermissions.all) {
+      final allowed =
+          await AuthService.instance.hasPermission(permission);
+
+      if (allowed) {
+        result.add(permission);
+      }
+    }
+
+    return result;
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final user = await AuthService.instance.getCurrentUser();
+
+      if (user != null) {
+        final permissions = await _loadPermissions(user);
+
+        if (!mounted) return;
+
+        setState(() {
+          _currentUser = user;
+          _permissions = permissions;
+          _loading = false;
+        });
+      } else {
+        if (!mounted) return;
+
+        setState(() {
+          _currentUser = null;
+          _permissions = {};
+          _loading = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _currentUser = null;
+        _permissions = {};
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _onAuthenticated(
+    Map<String, dynamic> user,
+  ) async {
+    setState(() {
+      _loading = true;
+    });
+
+    try {
+      final permissions = await _loadPermissions(user);
+
+      if (!mounted) return;
+
+      setState(() {
+        _currentUser = user;
+        _permissions = permissions;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _currentUser = null;
+        _permissions = {};
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _logout() async {
+    await AuthService.instance.logout();
+
+    if (!mounted) return;
+
+    setState(() {
+      _currentUser = null;
+      _permissions = {};
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(
+        backgroundColor: Color(0xFFF4F7F4),
+        body: Center(
+          child: CircularProgressIndicator(
+            color: ecoGreen,
+          ),
+        ),
+      );
+    }
+
+    if (_currentUser == null) {
+      return LoginPage(
+        onAuthenticated: _onAuthenticated,
+      );
+    }
+
+    return HomePage(
+      currentUser: _currentUser!,
+      permissions: _permissions,
+      onLogout: _logout,
+    );
+  }
+}
+
+// =====================================
+// الصفحة الرئيسية
+// =====================================
+
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  final Map<String, dynamic> currentUser;
+  final Set<String> permissions;
+  final VoidCallback onLogout;
+
+  const HomePage({
+    super.key,
+    required this.currentUser,
+    required this.permissions,
+    required this.onLogout,
+  });
+
+  bool can(String permission) {
+    return currentUser['role'] == 'directeur' ||
+        permissions.contains(permission);
+  }
+
+  String? permissionForTitle(String title) {
+    switch (title) {
+      case 'تسجيل عملية جمع':
+        return AppPermissions.collections;
+
+      case 'الزبائن والمحلات':
+        return AppPermissions.clients;
+
+      case 'نقط الزيارة':
+        return AppPermissions.visitPoints;
+
+      case 'زيارات خارج التوزيع':
+        return AppPermissions.outsideVisits;
+
+      case 'سجل العمليات':
+        return AppPermissions.history;
+
+      case 'التقارير والإحصائيات':
+        return AppPermissions.reports;
+
+      case 'المزامنة مع Firebase':
+        return AppPermissions.sync;
+
+      case 'الإعدادات':
+        return AppPermissions.settings;
+
+      case 'حول التطبيق':
+        return AppPermissions.about;
+    }
+
+    return null;
+  }
 
   void openPage(BuildContext context, String title) {
+    final requiredPermission = permissionForTitle(title);
+
+    if (requiredPermission == null || !can(requiredPermission)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ليست لديك صلاحية الدخول إلى هذا القسم.'),
+        ),
+      );
+      return;
+    }
+
     Widget? page;
 
     switch (title) {
@@ -90,7 +324,7 @@ class HomePage extends StatelessWidget {
       case 'المزامنة مع Firebase':
         showDialog(
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (dialogContext) => AlertDialog(
             title: const Text('المزامنة مع Firebase'),
             content: const Text(
               'بياناتك محفوظة محلياً على الهاتف. '
@@ -98,7 +332,7 @@ class HomePage extends StatelessWidget {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('حسناً'),
               ),
             ],
@@ -121,35 +355,108 @@ class HomePage extends StatelessWidget {
   }
 
   void showMenu(BuildContext context) {
+    final menuItems = [
+      'تسجيل عملية جمع',
+      'الزبائن والمحلات',
+      'نقط الزيارة',
+      'زيارات خارج التوزيع',
+      'سجل العمليات',
+      'التقارير والإحصائيات',
+      'المزامنة مع Firebase',
+      'الإعدادات',
+      'حول التطبيق',
+    ];
+
+    final visibleItems = menuItems.where((item) {
+      final permission = permissionForTitle(item);
+      return permission != null && can(permission);
+    }).toList();
+
     showModalBottomSheet(
       context: context,
       builder: (sheetContext) {
-        final menuItems = [
-          'تسجيل عملية جمع',
-          'الزبائن والمحلات',
-          'نقط الزيارة',
-          'زيارات خارج التوزيع',
-          'سجل العمليات',
-          'التقارير والإحصائيات',
-          'المزامنة مع Firebase',
-          'الإعدادات',
-          'حول التطبيق',
-        ];
-
         return Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(
             child: ListView(
               shrinkWrap: true,
-              children: menuItems.map((item) {
-                return ListTile(
-                  title: Text(item),
+              children: [
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFE5F3E9),
+                    child: Icon(
+                      Icons.person,
+                      color: ecoGreen,
+                    ),
+                  ),
+                  title: Text(
+                    currentUser['username']?.toString() ?? '',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    currentUser['role'] == 'directeur'
+                        ? 'المدير'
+                        : 'المسؤول',
+                  ),
+                ),
+                const Divider(),
+
+                ...visibleItems.map((item) {
+                  return ListTile(
+                    title: Text(item),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      openPage(context, item);
+                    },
+                  );
+                }),
+
+                const Divider(),
+
+                ListTile(
+                  leading: const Icon(
+                    Icons.logout,
+                    color: Colors.red,
+                  ),
+                  title: const Text(
+                    'تسجيل الخروج',
+                    style: TextStyle(color: Colors.red),
+                  ),
                   onTap: () {
                     Navigator.pop(sheetContext);
-                    openPage(context, item);
+
+                    showDialog(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: const Text('تسجيل الخروج'),
+                        content: const Text(
+                          'هل تريد تسجيل الخروج من التطبيق؟',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                            },
+                            child: const Text('إلغاء'),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              Navigator.pop(dialogContext);
+                              onLogout();
+                            },
+                            child: const Text(
+                              'خروج',
+                              style: TextStyle(color: Colors.red),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
                   },
-                );
-              }).toList(),
+                ),
+              ],
             ),
           ),
         );
@@ -189,7 +496,6 @@ class HomePage extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // الصورة الأصلية دون إعادة رسمها
                 Image.asset(
                   'assets/images/ecostar_home_design.png',
                   fit: BoxFit.fill,
@@ -213,94 +519,131 @@ class HomePage extends StatelessWidget {
                   onTap: () => showMenu(context),
                 ),
 
-                // المزامنة من الشريط العلوي
-                transparentButton(
-                  left: constraints.maxWidth * .87,
-                  top: constraints.maxHeight * .035,
-                  width: constraints.maxWidth * .12,
-                  height: constraints.maxHeight * .065,
-                  onTap: () => openPage(
-                    context,
-                    'المزامنة مع Firebase',
+                // المزامنة
+                if (can(AppPermissions.sync))
+                  transparentButton(
+                    left: constraints.maxWidth * .87,
+                    top: constraints.maxHeight * .035,
+                    width: constraints.maxWidth * .12,
+                    height: constraints.maxHeight * .065,
+                    onTap: () => openPage(
+                      context,
+                      'المزامنة مع Firebase',
+                    ),
                   ),
-                ),
 
-                // الصف الأول: الزبائن / تسجيل الجمع
-                transparentButton(
-                  left: constraints.maxWidth * .51,
-                  top: constraints.maxHeight * .475,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'الزبائن والمحلات'),
-                ),
+                // الصف الأول
+                if (can(AppPermissions.clients))
+                  transparentButton(
+                    left: constraints.maxWidth * .51,
+                    top: constraints.maxHeight * .475,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'الزبائن والمحلات',
+                    ),
+                  ),
 
-                transparentButton(
-                  left: constraints.maxWidth * .02,
-                  top: constraints.maxHeight * .475,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'تسجيل عملية جمع'),
-                ),
+                if (can(AppPermissions.collections))
+                  transparentButton(
+                    left: constraints.maxWidth * .02,
+                    top: constraints.maxHeight * .475,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'تسجيل عملية جمع',
+                    ),
+                  ),
 
-                // الصف الثاني: الزيارات / نقط الزيارة
-                transparentButton(
-                  left: constraints.maxWidth * .51,
-                  top: constraints.maxHeight * .58,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'زيارات خارج التوزيع'),
-                ),
+                // الصف الثاني
+                if (can(AppPermissions.outsideVisits))
+                  transparentButton(
+                    left: constraints.maxWidth * .51,
+                    top: constraints.maxHeight * .58,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'زيارات خارج التوزيع',
+                    ),
+                  ),
 
-                transparentButton(
-                  left: constraints.maxWidth * .02,
-                  top: constraints.maxHeight * .58,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'نقط الزيارة'),
-                ),
+                if (can(AppPermissions.visitPoints))
+                  transparentButton(
+                    left: constraints.maxWidth * .02,
+                    top: constraints.maxHeight * .58,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'نقط الزيارة',
+                    ),
+                  ),
 
-                // الصف الثالث: التقارير / سجل العمليات
-                transparentButton(
-                  left: constraints.maxWidth * .51,
-                  top: constraints.maxHeight * .69,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'التقارير والإحصائيات'),
-                ),
+                // الصف الثالث
+                if (can(AppPermissions.reports))
+                  transparentButton(
+                    left: constraints.maxWidth * .51,
+                    top: constraints.maxHeight * .69,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'التقارير والإحصائيات',
+                    ),
+                  ),
 
-                transparentButton(
-                  left: constraints.maxWidth * .02,
-                  top: constraints.maxHeight * .69,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'سجل العمليات'),
-                ),
+                if (can(AppPermissions.history))
+                  transparentButton(
+                    left: constraints.maxWidth * .02,
+                    top: constraints.maxHeight * .69,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'سجل العمليات',
+                    ),
+                  ),
 
-                // الصف الرابع: الإعدادات / Firebase
-                transparentButton(
-                  left: constraints.maxWidth * .51,
-                  top: constraints.maxHeight * .795,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'الإعدادات'),
-                ),
+                // الصف الرابع
+                if (can(AppPermissions.settings))
+                  transparentButton(
+                    left: constraints.maxWidth * .51,
+                    top: constraints.maxHeight * .795,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'الإعدادات',
+                    ),
+                  ),
 
-                transparentButton(
-                  left: constraints.maxWidth * .02,
-                  top: constraints.maxHeight * .795,
-                  width: constraints.maxWidth * .47,
-                  height: constraints.maxHeight * .095,
-                  onTap: () => openPage(context, 'المزامنة مع Firebase'),
-                ),
+                if (can(AppPermissions.sync))
+                  transparentButton(
+                    left: constraints.maxWidth * .02,
+                    top: constraints.maxHeight * .795,
+                    width: constraints.maxWidth * .47,
+                    height: constraints.maxHeight * .095,
+                    onTap: () => openPage(
+                      context,
+                      'المزامنة مع Firebase',
+                    ),
+                  ),
 
                 // حول التطبيق
-                transparentButton(
-                  left: constraints.maxWidth * .25,
-                  top: constraints.maxHeight * .895,
-                  width: constraints.maxWidth * .50,
-                  height: constraints.maxHeight * .065,
-                  onTap: () => openPage(context, 'حول التطبيق'),
-                ),
+                if (can(AppPermissions.about))
+                  transparentButton(
+                    left: constraints.maxWidth * .25,
+                    top: constraints.maxHeight * .895,
+                    width: constraints.maxWidth * .50,
+                    height: constraints.maxHeight * .065,
+                    onTap: () => openPage(
+                      context,
+                      'حول التطبيق',
+                    ),
+                  ),
               ],
             ),
           );
@@ -361,7 +704,10 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
-  Widget historyCard(Map<String, dynamic> item, bool isOutside) {
+  Widget historyCard(
+    Map<String, dynamic> item,
+    bool isOutside,
+  ) {
     final name = item['client_name']?.toString() ?? 'غير محدد';
     final quantity = item['quantity'] ?? 0;
     final date = item['date']?.toString() ?? '';
@@ -372,13 +718,17 @@ class _HistoryPageState extends State<HistoryPage> {
         leading: CircleAvatar(
           backgroundColor: ecoGreen.withOpacity(.15),
           child: Icon(
-            isOutside ? Icons.event_available : Icons.local_shipping,
+            isOutside
+                ? Icons.event_available
+                : Icons.local_shipping,
             color: ecoGreen,
           ),
         ),
         title: Text(
           name,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         subtitle: Text(
           '${isOutside ? 'زيارة خارج التوزيع' : 'عملية جمع'}\n'
@@ -412,7 +762,9 @@ class _HistoryPageState extends State<HistoryPage> {
         ],
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
           : RefreshIndicator(
               onRefresh: loadHistory,
               child: ListView(
@@ -427,10 +779,16 @@ class _HistoryPageState extends State<HistoryPage> {
                     ),
                   ),
                   const SizedBox(height: 10),
+
                   if (collections.isEmpty)
                     const Text('لا توجد عمليات جمع مسجلة'),
-                  ...collections.map((item) => historyCard(item, false)),
+
+                  ...collections.map(
+                    (item) => historyCard(item, false),
+                  ),
+
                   const SizedBox(height: 20),
+
                   Text(
                     'الزيارات خارج التوزيع (${outsideVisits.length})',
                     style: const TextStyle(
@@ -440,9 +798,13 @@ class _HistoryPageState extends State<HistoryPage> {
                     ),
                   ),
                   const SizedBox(height: 10),
+
                   if (outsideVisits.isEmpty)
                     const Text('لا توجد زيارات خارج التوزيع'),
-                  ...outsideVisits.map((item) => historyCard(item, true)),
+
+                  ...outsideVisits.map(
+                    (item) => historyCard(item, true),
+                  ),
                 ],
               ),
             ),
