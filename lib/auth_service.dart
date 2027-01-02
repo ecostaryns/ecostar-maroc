@@ -76,8 +76,7 @@ class AuthService {
   }
 
   // =====================================
-  // هل يوجد مستخدمون في قاعدة البيانات؟
-  // لا تتطلب تسجيل الدخول
+  // هل توجد حسابات؟
   // =====================================
 
   Future<bool> hasUsers() async {
@@ -106,7 +105,6 @@ class AuthService {
       );
     }
 
-    // منع إنشاء مدير أول إذا كانت هناك حسابات مسبقاً
     if (await _db.hasAnyUsers()) {
       throw StateError(
         'تم إنشاء حساب المدير مسبقاً',
@@ -114,17 +112,73 @@ class AuthService {
     }
 
     final salt = _generateSalt();
-
-    final hash = await _hashPassword(
-      password,
-      salt,
-    );
+    final hash = await _hashPassword(password, salt);
 
     return _db.addUser(
       username: cleanUsername,
       passwordHash: hash,
       passwordSalt: salt,
       role: 'directeur',
+    );
+  }
+
+  // =====================================
+  // إنشاء حساب مسؤول بواسطة المدير
+  // =====================================
+
+  Future<int> createResponsible({
+    required String username,
+    required String password,
+  }) async {
+    final cleanUsername = username.trim();
+
+    if (cleanUsername.length < 3) {
+      throw ArgumentError(
+        'اسم المستخدم يجب أن يتكون من 3 أحرف على الأقل',
+      );
+    }
+
+    if (password.length < 10) {
+      throw ArgumentError(
+        'كلمة المرور يجب أن تتكون من 10 أحرف على الأقل',
+      );
+    }
+
+    // قاعدة البيانات تتحقق من أن المستخدم الحالي مدير نشط
+    // وتمنع إنشاء مدير ثانٍ.
+    final salt = _generateSalt();
+    final hash = await _hashPassword(password, salt);
+
+    return _db.addUser(
+      username: cleanUsername,
+      passwordHash: hash,
+      passwordSalt: salt,
+      role: 'responsable',
+    );
+  }
+
+  // =====================================
+  // تغيير كلمة مرور مسؤول بواسطة المدير
+  // =====================================
+
+  Future<void> changeUserPassword({
+    required int userId,
+    required String newPassword,
+  }) async {
+    if (newPassword.length < 10) {
+      throw ArgumentError(
+        'كلمة المرور يجب أن تتكون من 10 أحرف على الأقل',
+      );
+    }
+
+    final salt = _generateSalt();
+    final hash = await _hashPassword(newPassword, salt);
+
+    // قاعدة البيانات تتحقق من صلاحية المدير
+    await _db.updateUserPassword(
+      userId: userId,
+      passwordHash: hash,
+      passwordSalt: salt,
     );
   }
 
@@ -174,13 +228,11 @@ class AuthService {
 
     final userId = user['id'] as int;
 
-    // حفظ الجلسة الآمنة
     await _storage.write(
       key: _sessionKey,
       value: userId.toString(),
     );
 
-    // ربط المستخدم الحالي بقاعدة البيانات
     await _db.setCurrentUser(userId);
 
     return user;
@@ -214,7 +266,6 @@ class AuthService {
       return null;
     }
 
-    // استعادة الجلسة داخل قاعدة البيانات
     await _db.setCurrentUser(userId);
 
     return user;
@@ -244,7 +295,7 @@ class AuthService {
   }
 
   // =====================================
-  // تسجيل الخروج ومسح الجلسة
+  // تسجيل الخروج
   // =====================================
 
   Future<void> logout() async {
