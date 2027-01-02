@@ -29,6 +29,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _creatingDirector = false;
   bool _showPassword = false;
   bool _showConfirmPassword = false;
+  bool _submitting = false;
 
   String? _errorMessage;
 
@@ -47,42 +48,56 @@ class _LoginPageState extends State<LoginPage> {
       setState(() {
         _creatingDirector = !hasUsers;
         _loading = false;
+        _errorMessage = null;
       });
     } catch (_) {
       if (!mounted) return;
 
       setState(() {
         _loading = false;
-        _errorMessage = 'تعذر الاتصال بقاعدة البيانات.';
+        _errorMessage = 'تعذر الاتصال بقاعدة البيانات. أعد تشغيل التطبيق.';
       });
     }
   }
 
   Future<void> _submit() async {
+    if (_submitting || _loading) return;
+
     FocusScope.of(context).unfocus();
 
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
       _loading = true;
+      _submitting = true;
       _errorMessage = null;
     });
 
     try {
+      final username = _usernameController.text.trim();
+      final password = _passwordController.text;
+
       if (_creatingDirector) {
-        if (_passwordController.text != _confirmController.text) {
+        if (password != _confirmController.text) {
           throw StateError('كلمتا المرور غير متطابقتين.');
         }
 
         await AuthService.instance.createFirstDirector(
-          username: _usernameController.text.trim(),
-          password: _passwordController.text,
+          username: username,
+          password: password,
         );
+
+        // بعد إنشاء المدير، ننتقل إلى وضع تسجيل الدخول.
+        if (mounted) {
+          setState(() {
+            _creatingDirector = false;
+          });
+        }
       }
 
       final user = await AuthService.instance.login(
-        username: _usernameController.text.trim(),
-        password: _passwordController.text,
+        username: username,
+        password: password,
       );
 
       if (user == null) {
@@ -104,6 +119,7 @@ class _LoginPageState extends State<LoginPage> {
       if (mounted) {
         setState(() {
           _loading = false;
+          _submitting = false;
         });
       }
     }
@@ -200,6 +216,7 @@ class _LoginPageState extends State<LoginPage> {
               TextFormField(
                 controller: _usernameController,
                 textDirection: TextDirection.ltr,
+                autocorrect: false,
                 decoration: const InputDecoration(
                   labelText: 'اسم المستخدم',
                   prefixIcon: Icon(Icons.person_outline),
