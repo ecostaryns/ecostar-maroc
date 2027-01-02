@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -9,6 +8,7 @@ import 'out_visit_page.dart';
 import 'reports_page.dart';
 import 'settings_page.dart';
 import 'about_page.dart';
+import 'users_page.dart';
 import 'database/database_helper.dart';
 import 'splash_screen.dart';
 import 'auth_service.dart';
@@ -127,7 +127,6 @@ class _AuthGateState extends State<AuthGate> {
       final user = await AuthService.instance.getCurrentUser();
 
       if (user != null) {
-        // ربط المستخدم الحالي بقاعدة البيانات
         await DatabaseHelper.instance.setCurrentUser(
           user['id'] as int,
         );
@@ -142,7 +141,6 @@ class _AuthGateState extends State<AuthGate> {
           _loading = false;
         });
       } else {
-        // لا توجد جلسة مستخدم
         await DatabaseHelper.instance.setCurrentUser(null);
 
         if (!mounted) return;
@@ -177,7 +175,6 @@ class _AuthGateState extends State<AuthGate> {
     });
 
     try {
-      // تسجيل رقم المستخدم الحالي في قاعدة البيانات
       await DatabaseHelper.instance.setCurrentUser(
         user['id'] as int,
       );
@@ -299,7 +296,33 @@ class HomePage extends StatelessWidget {
     return null;
   }
 
+  // فتح الأقسام
   void openPage(BuildContext context, String title) {
+
+    // إدارة المستخدمين: المدير فقط
+    if (title == 'إدارة المستخدمين') {
+      if (currentUser['role'] != 'directeur') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('هذه الصفحة متاحة للمدير فقط.'),
+          ),
+        );
+        return;
+      }
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const Directionality(
+            textDirection: TextDirection.rtl,
+            child: UsersPage(),
+          ),
+        ),
+      );
+
+      return;
+    }
+
     final requiredPermission = permissionForTitle(title);
 
     if (requiredPermission == null || !can(requiredPermission)) {
@@ -379,6 +402,7 @@ class HomePage extends StatelessWidget {
     }
   }
 
+  // القائمة الجانبية
   void showMenu(BuildContext context) {
     final menuItems = [
       'تسجيل عملية جمع',
@@ -392,7 +416,18 @@ class HomePage extends StatelessWidget {
       'حول التطبيق',
     ];
 
+    // إضافة إدارة المستخدمين للمدير فقط
+    if (currentUser['role'] == 'directeur') {
+      menuItems.add('إدارة المستخدمين');
+    }
+
     final visibleItems = menuItems.where((item) {
+
+      // إدارة المستخدمين تظهر للمدير فقط
+      if (item == 'إدارة المستخدمين') {
+        return currentUser['role'] == 'directeur';
+      }
+
       final permission = permissionForTitle(item);
       return permission != null && can(permission);
     }).toList();
@@ -426,10 +461,17 @@ class HomePage extends StatelessWidget {
                         : 'المسؤول',
                   ),
                 ),
+
                 const Divider(),
 
                 ...visibleItems.map((item) {
                   return ListTile(
+                    leading: item == 'إدارة المستخدمين'
+                        ? const Icon(
+                            Icons.manage_accounts,
+                            color: ecoGreen,
+                          )
+                        : null,
                     title: Text(item),
                     onTap: () {
                       Navigator.pop(sheetContext);
