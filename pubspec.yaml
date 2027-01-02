@@ -21,6 +21,12 @@ dependencies:
   image_picker: ^1.2.1
   path_provider: ^2.1.5
 
+  # تشفير كلمات المرور
+  cryptography: ^2.9.0
+
+  # تخزين جلسة الدخول بشكل آمن
+  flutter_secure_storage: ^10.3.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
